@@ -17,6 +17,9 @@ const state = {
   currentSpeechVerse: null,
   currentSpeechMode: null,
   currentSpeechWord: "",
+  currentSpeechStartedAt: 0,
+  speechStartVerseIndex: 0,
+  currentSpeechSelectionReference: "",
   currentSpeechTimer: null,
   kidsPractice: false,
   kidsPracticeTimer: null,
@@ -28,11 +31,28 @@ const state = {
 };
 
 const OWNER_EMAIL = "v949265289@gmail.com";
+const PARENT_PIN_STORAGE_KEY = "bibleParentPinV1";
+const PARENT_PIN_FAILURES_KEY = "bibleParentPinFailures";
+const PARENT_PIN_LOCK_KEY = "bibleParentPinLockUntil";
+const PARENT_PIN_ITERATIONS = 150000;
 const SITE_CONFIG = window.BIBLE_SITE_CONFIG || {};
-const SHARE_URL = SITE_CONFIG.publicUrl || window.location.href;
+const SHARE_URL = (() => {
+  const configuredUrl = typeof SITE_CONFIG.publicUrl === "string" ? SITE_CONFIG.publicUrl.trim() : "";
+  const shareUrl = new URL(configuredUrl || window.location.pathname, window.location.origin);
+  shareUrl.search = "";
+  shareUrl.hash = "";
+  return shareUrl.href;
+})();
 let supabaseClient = null;
 let reminderClient = null;
-let visitorPresenceChannel = null;
+let familyClient = null;
+let familyChildClient = null;
+let familyParentAlertsEnabled = false;
+let familyChildNotificationsEnabled = false;
+let familyChildProfileName = "";
+let activeFamilyChildId = localStorage.getItem("bibleFamilyChildId") || "";
+let parentPinAction = null;
+let parentPinMode = "verify";
 
 const elements = {
   bookName: document.querySelector("#bookName"),
@@ -72,36 +92,68 @@ const elements = {
   enableReadingReminder: document.querySelector("#enableReadingReminder"),
   disableReadingReminder: document.querySelector("#disableReadingReminder"),
   readingReminderStatus: document.querySelector("#readingReminderStatus"),
+  announcementNotificationsToggle: document.querySelector("#announcementNotificationsToggle"),
+  announcementNotificationsStatus: document.querySelector("#announcementNotificationsStatus"),
   backgroundTheme: document.querySelector("#backgroundTheme"),
   settingsDialog: document.querySelector("#settingsDialog"),
+  parentPinDialog: document.querySelector("#parentPinDialog"),
+  parentPinHeading: document.querySelector("#parentPinHeading"),
+  parentPinDescription: document.querySelector("#parentPinDescription"),
+  parentPinForm: document.querySelector("#parentPinForm"),
+  parentPinInput: document.querySelector("#parentPinInput"),
+  parentPinConfirmField: document.querySelector("#parentPinConfirmField"),
+  parentPinConfirmInput: document.querySelector("#parentPinConfirmInput"),
+  parentPinStatus: document.querySelector("#parentPinStatus"),
+  parentPinSubmit: document.querySelector("#parentPinSubmit"),
+  cancelParentPin: document.querySelector("#cancelParentPin"),
+  parentPinControl: document.querySelector("#parentPinControl"),
+  changeParentPin: document.querySelector("#changeParentPin"),
   accountDialog: document.querySelector("#accountDialog"),
   profileName: document.querySelector("#profileName"),
-  accountEmail: document.querySelector("#accountEmail"),
   profileForm: document.querySelector("#profileForm"),
+  openFamilyDashboard: document.querySelector("#openFamilyDashboard"),
+  familyDialog: document.querySelector("#familyDialog"),
+  closeFamilyDashboard: document.querySelector("#closeFamilyDashboard"),
+  familyLoginForm: document.querySelector("#familyLoginForm"),
+  familyEmail: document.querySelector("#familyEmail"),
+  sendFamilySignInLink: document.querySelector("#sendFamilySignInLink"),
+  familyStatus: document.querySelector("#familyStatus"),
+  familyChildLinkForm: document.querySelector("#familyChildLinkForm"),
+  familyChildLinkCode: document.querySelector("#familyChildLinkCode"),
+  linkFamilyChildDevice: document.querySelector("#linkFamilyChildDevice"),
+  familyChildStatus: document.querySelector("#familyChildStatus"),
+  enableFamilyChildReminder: document.querySelector("#enableFamilyChildReminder"),
+  familyWorkspace: document.querySelector("#familyWorkspace"),
+  familyChildForm: document.querySelector("#familyChildForm"),
+  familyChildName: document.querySelector("#familyChildName"),
+  familyChildReminderTime: document.querySelector("#familyChildReminderTime"),
+  familyChildrenList: document.querySelector("#familyChildrenList"),
+  enableFamilyParentAlerts: document.querySelector("#enableFamilyParentAlerts"),
+  familySignOut: document.querySelector("#familySignOut"),
   ownerAccessButton: document.querySelector("#ownerAccessButton"),
   ownerDialog: document.querySelector("#ownerDialog"),
   closeOwnerDialog: document.querySelector("#closeOwnerDialog"),
   ownerLoginForm: document.querySelector("#ownerLoginForm"),
+  ownerLoginHint: document.querySelector("#ownerLoginHint"),
   ownerGoogleSignIn: document.querySelector("#ownerGoogleSignIn"),
   ownerStatus: document.querySelector("#ownerStatus"),
   ownerWorkspace: document.querySelector("#ownerWorkspace"),
-  activeVisitorCount: document.querySelector("#activeVisitorCount"),
   eventTitle: document.querySelector("#eventTitle"),
   eventDate: document.querySelector("#eventDate"),
   eventTime: document.querySelector("#eventTime"),
   eventDetails: document.querySelector("#eventDetails"),
+  eventLeadTime: document.querySelector("#eventLeadTime"),
   saveOwnerEvent: document.querySelector("#saveOwnerEvent"),
   clearEvent: document.querySelector("#clearEvent"),
   updateForm: document.querySelector("#updateForm"),
   updateTitle: document.querySelector("#updateTitle"),
   updateBody: document.querySelector("#updateBody"),
   ownerUpdatesList: document.querySelector("#ownerUpdatesList"),
+  refreshAnnouncementCounts: document.querySelector("#refreshAnnouncementCounts"),
   ownerSignOut: document.querySelector("#ownerSignOut"),
   updatesSection: document.querySelector("#updatesSection"),
   updatesStatus: document.querySelector("#updatesStatus"),
   publicUpdatesList: document.querySelector("#publicUpdatesList"),
-  siteVisitCount: document.querySelector("#siteVisitCount"),
-  siteVisitStatus: document.querySelector("#siteVisitStatus"),
   shareButton: document.querySelector("#shareButton"),
   shareDialog: document.querySelector("#shareDialog"),
   closeShare: document.querySelector("#closeShare"),
@@ -109,6 +161,7 @@ const elements = {
   copyShareLink: document.querySelector("#copyShareLink"),
   shareStatus: document.querySelector("#shareStatus"),
   whatsappShare: document.querySelector("#whatsappShare"),
+  shareQr: document.querySelector("#shareQr"),
   notesDialog: document.querySelector("#notesDialog"),
   verseLabelForm: document.querySelector("#verseLabelForm"),
   verseLabelInput: document.querySelector("#verseLabelInput"),
@@ -311,7 +364,25 @@ function loadReadingSettings() {
   state.darkMode = savedDarkMode === null
     ? window.matchMedia("(prefers-color-scheme: dark)").matches
     : savedDarkMode === "true";
-  state.kidsMode = localStorage.getItem("bibleKidsMode") === "true";
+  const savedKidsMode = localStorage.getItem("bibleKidsMode") === "true";
+  let hasParentPin = false;
+  let parentPinError = null;
+  try {
+    hasParentPin = Boolean(getParentPinRecord());
+  } catch (error) {
+    parentPinError = error;
+  }
+  state.kidsMode = savedKidsMode && hasParentPin;
+  elements.parentPinControl.hidden = !hasParentPin;
+  if (savedKidsMode && !hasParentPin) {
+    localStorage.setItem("bibleKidsMode", "false");
+    setReadingStatus(
+      parentPinError
+        ? parentPinError.message
+        : "Kids Mode was turned off because it needs a parent PIN. Enable it again to set one.",
+      true
+    );
+  }
   elements.quietMode.checked = state.quietMode;
   elements.bedtimeMode.checked = state.bedtimeMode;
   elements.darkMode.checked = state.darkMode;
@@ -323,6 +394,150 @@ function loadReadingSettings() {
   document.body.classList.toggle("bedtime-mode", state.bedtimeMode);
   document.body.classList.toggle("kids-mode", state.kidsMode);
   elements.speechControls.open = state.kidsMode || !compactSpeechControls.matches;
+}
+
+function getParentPinRecord() {
+  const stored = localStorage.getItem(PARENT_PIN_STORAGE_KEY);
+  if (!stored) return null;
+
+  let record;
+  try {
+    record = JSON.parse(stored);
+  } catch {
+    throw new Error("The saved parent PIN is damaged. Clear this site's browser data to reset it.");
+  }
+  if (
+    !record ||
+    record.version !== 1 ||
+    !Number.isInteger(record.iterations) ||
+    record.iterations < 100000 ||
+    record.iterations > 500000 ||
+    typeof record.salt !== "string" ||
+    !/^[0-9a-f]{32}$/i.test(record.salt) ||
+    typeof record.hash !== "string" ||
+    !/^[0-9a-f]{64}$/i.test(record.hash)
+  ) {
+    throw new Error("The saved parent PIN is invalid. Clear this site's browser data to reset it.");
+  }
+  return { ...record, salt: record.salt.toLowerCase(), hash: record.hash.toLowerCase() };
+}
+
+function bytesToHex(bytes) {
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function hexToBytes(hex) {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let index = 0; index < bytes.length; index += 1) {
+    bytes[index] = Number.parseInt(hex.slice(index * 2, index * 2 + 2), 16);
+  }
+  return bytes;
+}
+
+async function hashParentPin(pin, salt, iterations = PARENT_PIN_ITERATIONS) {
+  if (!window.crypto || !window.crypto.subtle) {
+    throw new Error("Secure PIN storage is unavailable in this browser. Use the site over HTTPS.");
+  }
+  const keyMaterial = await window.crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(pin),
+    "PBKDF2",
+    false,
+    ["deriveBits"]
+  );
+  const hashBuffer = await window.crypto.subtle.deriveBits({
+    name: "PBKDF2",
+    salt: typeof salt === "string" ? hexToBytes(salt) : salt,
+    iterations,
+    hash: "SHA-256"
+  }, keyMaterial, 256);
+  return bytesToHex(new Uint8Array(hashBuffer));
+}
+
+function parentPinHashesMatch(first, second) {
+  if (first.length !== second.length) return false;
+  let difference = 0;
+  for (let index = 0; index < first.length; index += 1) {
+    difference |= first.charCodeAt(index) ^ second.charCodeAt(index);
+  }
+  return difference === 0;
+}
+
+async function saveParentPin(pin) {
+  if (!window.crypto || !window.crypto.getRandomValues) {
+    throw new Error("Secure PIN storage is unavailable in this browser. Use the site over HTTPS.");
+  }
+  const salt = new Uint8Array(16);
+  window.crypto.getRandomValues(salt);
+  const saltHex = bytesToHex(salt);
+  const hash = await hashParentPin(pin, salt);
+  localStorage.setItem(PARENT_PIN_STORAGE_KEY, JSON.stringify({
+    version: 1,
+    iterations: PARENT_PIN_ITERATIONS,
+    salt: saltHex,
+    hash
+  }));
+}
+
+function requestParentPin(action, requestedMode = null) {
+  let record;
+  try {
+    record = getParentPinRecord();
+  } catch (error) {
+    setReadingStatus(error.message, true);
+    return;
+  }
+  parentPinMode = requestedMode || (record ? "verify" : "setup");
+  if (parentPinMode === "verify" && !record) {
+    setReadingStatus("Set a parent PIN before using Kids Mode.", true);
+    return;
+  }
+
+  parentPinAction = action;
+  const isSetup = parentPinMode === "setup";
+  elements.parentPinHeading.textContent = isSetup ? "Set a parent PIN" : "Parent PIN required";
+  elements.parentPinDescription.textContent = isSetup
+    ? "Choose a 4–8 digit PIN. A salted hash is saved only on this device; this lock helps prevent casual changes and does not replace adult supervision."
+    : "Enter the parent PIN to open settings or switch off Kids Mode.";
+  elements.parentPinInput.autocomplete = isSetup ? "new-password" : "current-password";
+  elements.parentPinConfirmField.hidden = !isSetup;
+  elements.parentPinConfirmInput.required = isSetup;
+  elements.parentPinSubmit.textContent = isSetup ? "Save PIN" : "Unlock settings";
+  elements.parentPinStatus.textContent = "";
+  elements.parentPinStatus.classList.remove("error");
+  elements.parentPinForm.reset();
+  elements.parentPinDialog.showModal();
+  elements.parentPinInput.focus();
+}
+
+function registerParentPinFailure() {
+  const savedFailures = Number(localStorage.getItem(PARENT_PIN_FAILURES_KEY) || "0");
+  const failures = (Number.isInteger(savedFailures) && savedFailures >= 0 ? savedFailures : 0) + 1;
+  if (failures >= 5) {
+    localStorage.removeItem(PARENT_PIN_FAILURES_KEY);
+    localStorage.setItem(PARENT_PIN_LOCK_KEY, String(Date.now() + 30000));
+    return 30;
+  }
+  localStorage.setItem(PARENT_PIN_FAILURES_KEY, String(failures));
+  return 0;
+}
+
+function clearParentPinFailures() {
+  localStorage.removeItem(PARENT_PIN_FAILURES_KEY);
+  localStorage.removeItem(PARENT_PIN_LOCK_KEY);
+}
+
+function applyKidsMode(enabled) {
+  state.kidsMode = enabled;
+  elements.kidsMode.checked = enabled;
+  localStorage.setItem("bibleKidsMode", String(enabled));
+  recordFamilyActivity("setting", null, "Kids Mode", enabled ? "On" : "Off");
+  document.body.classList.toggle("kids-mode", enabled);
+  elements.speechControls.open = enabled || !compactSpeechControls.matches;
+  if (enabled) elements.settingsDialog.close();
+  setReadingStatus(enabled
+    ? "Kids Mode is on. Tap any verse to hear it read aloud."
+    : "Kids Mode is off.");
 }
 
 function applyDarkMode(enabled) {
@@ -340,7 +555,7 @@ function setOwnerStatus(message, isError = false) {
   elements.ownerStatus.classList.toggle("error", isError);
 }
 
-function renderUpdate(update, allowDelete = false) {
+function renderUpdate(update, allowDelete = false, clickCount = 0) {
   const article = document.createElement(allowDelete ? "div" : "article");
   article.className = allowDelete ? "owner-update-item" : "public-update";
   const content = document.createElement("div");
@@ -354,6 +569,14 @@ function renderUpdate(update, allowDelete = false) {
   const date = new Date(update.created_at);
   time.textContent = Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
   content.append(title, body, time);
+  if (allowDelete) {
+    const clicks = document.createElement("p");
+    clicks.className = "announcement-click-count";
+    clicks.textContent = clickCount === null
+      ? "Notification click count unavailable"
+      : `Notification clicks from devices: ${clickCount}`;
+    content.appendChild(clicks);
+  }
   article.appendChild(content);
 
   if (allowDelete) {
@@ -367,21 +590,82 @@ function renderUpdate(update, allowDelete = false) {
   return article;
 }
 
-async function loadSiteUpdates() {
+async function loadSiteUpdates(includeClickCounts = false) {
+  elements.updatesSection.hidden = true;
   const { data, error } = await supabaseClient
     .from("site_updates")
     .select("id,title,body,created_at")
     .order("created_at", { ascending: false })
     .limit(50);
   if (error) {
-    elements.updatesStatus.textContent = `Updates could not be loaded: ${error.message}`;
-    setOwnerStatus(`Updates could not be loaded: ${error.message}`, true);
+    const errorMessage = String(error.message || "");
+    const missingSetup = error.code === "PGRST205"
+      || errorMessage.includes("public.site_updates")
+      || errorMessage.includes("public.public_site_updates")
+      || errorMessage.includes("public_site_updates")
+      || errorMessage.includes("Could not find the table");
+    if (missingSetup) {
+      elements.updatesSection.hidden = true;
+      elements.updatesStatus.textContent = "";
+      elements.publicUpdatesList.replaceChildren();
+      if (includeClickCounts) {
+        setOwnerStatus("Announcements are not set up in Supabase. In the Supabase SQL Editor, run supabase/setup.sql, then hard-refresh this page.", true);
+      }
+    } else {
+      elements.updatesStatus.textContent = "Announcements are temporarily unavailable.";
+      if (includeClickCounts) {
+        setOwnerStatus("Announcements could not be loaded.", true);
+      }
+    }
     return;
   }
 
-  elements.updatesStatus.textContent = data.length ? "" : "There are no updates yet.";
+  elements.updatesSection.hidden = false;
+  elements.updatesStatus.textContent = data.length ? "" : "There are no announcements yet.";
   elements.publicUpdatesList.replaceChildren(...data.map(update => renderUpdate(update)));
-  elements.ownerUpdatesList.replaceChildren(...data.map(update => renderUpdate(update, true)));
+  let clickCounts = new Map();
+  let clickCountsUnavailable = false;
+  if (includeClickCounts) {
+    const { data: countRows, error: countError } = await supabaseClient.rpc("owner_announcement_click_counts");
+    if (countError) {
+      setOwnerStatus(`Announcement click counts could not be loaded: ${countError.message}`, true);
+      clickCountsUnavailable = true;
+    } else {
+      clickCounts = new Map(countRows.map(row => [row.announcement_id, Number(row.click_count)]));
+    }
+  }
+  elements.ownerUpdatesList.replaceChildren(...data.map(update => renderUpdate(
+    update,
+    true,
+    clickCountsUnavailable ? null : clickCounts.get(update.id) || 0
+  )));
+}
+
+async function loadOwnerEventReminder(userId) {
+  const { data, error } = await supabaseClient
+    .from("owner_event_reminders")
+    .select("title,details,event_at,lead_minutes")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) throw error;
+
+  const legacyEvent = data ? null : JSON.parse(localStorage.getItem("ownerBibleEvent") || "null");
+  elements.eventTitle.value = data ? data.title : legacyEvent && typeof legacyEvent.title === "string" ? legacyEvent.title : "";
+  elements.eventDetails.value = data ? data.details : legacyEvent && typeof legacyEvent.details === "string" ? legacyEvent.details : "";
+  elements.eventLeadTime.value = data ? String(data.lead_minutes) : "15";
+  if (!data) {
+    elements.eventDate.value = legacyEvent && typeof legacyEvent.date === "string" ? legacyEvent.date : "";
+    elements.eventTime.value = legacyEvent && typeof legacyEvent.time === "string" ? legacyEvent.time : "";
+    return;
+  }
+
+  const eventAt = new Date(data.event_at);
+  if (Number.isNaN(eventAt.getTime())) {
+    throw new Error("The saved event date is invalid.");
+  }
+  const pad = value => String(value).padStart(2, "0");
+  elements.eventDate.value = `${eventAt.getFullYear()}-${pad(eventAt.getMonth() + 1)}-${pad(eventAt.getDate())}`;
+  elements.eventTime.value = `${pad(eventAt.getHours())}:${pad(eventAt.getMinutes())}`;
 }
 
 async function updateOwnerSession(session) {
@@ -396,57 +680,33 @@ async function updateOwnerSession(session) {
   elements.ownerWorkspace.hidden = !isOwner;
 
   if (isOwner) {
-    setOwnerStatus(`Signed in as ${OWNER_EMAIL}.`);
-    const savedEvent = JSON.parse(localStorage.getItem("ownerBibleEvent") || "null");
-    elements.eventTitle.value = savedEvent && typeof savedEvent.title === "string" ? savedEvent.title : "";
-    elements.eventDate.value = savedEvent && typeof savedEvent.date === "string" ? savedEvent.date : "";
-    elements.eventTime.value = savedEvent && typeof savedEvent.time === "string" ? savedEvent.time : "";
-    elements.eventDetails.value = savedEvent && typeof savedEvent.details === "string" ? savedEvent.details : "";
-    await loadSiteUpdates();
+    setOwnerStatus(`Signed in as ${user.email}.`);
+    try {
+      await loadOwnerEventReminder(user.id);
+    } catch (error) {
+      setOwnerStatus(`Private event reminder could not be loaded: ${error.message}`, true);
+    }
+    await loadSiteUpdates(true);
   } else if (user && user.email) {
     setOwnerStatus("This account is not authorized for the owner panel.", true);
   }
 }
 
-function connectVisitorPresence() {
-  const presenceKey = window.crypto && typeof window.crypto.randomUUID === "function"
-    ? window.crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  visitorPresenceChannel = supabaseClient.channel("bible-live-visitors", {
-    config: { presence: { key: presenceKey } }
-  });
-  visitorPresenceChannel.on("presence", { event: "sync" }, () => {
-    const presence = visitorPresenceChannel.presenceState();
-    const count = Object.values(presence).reduce((total, sessions) => total + sessions.length, 0);
-    elements.activeVisitorCount.textContent = String(count);
-  });
-  visitorPresenceChannel.subscribe(async status => {
-    if (status === "SUBSCRIBED") {
-      try {
-        const result = await visitorPresenceChannel.track({ online: true });
-        if (result !== "ok") {
-          setOwnerStatus(`Live visitor count could not start: ${result}.`, true);
-        }
-      } catch (error) {
-        setOwnerStatus(`Live visitor count could not start: ${error.message}`, true);
-      }
-    } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-      setOwnerStatus(`Live visitor count connection failed: ${status}.`, true);
-    }
-  });
-}
-
 async function initializeOwnerFeatures() {
+  elements.ownerLoginHint.textContent = `Sign in with ${OWNER_EMAIL}.`;
   const config = window.BIBLE_SUPABASE_CONFIG;
   if (!config || !config.url || !config.anonKey) {
-    setOwnerStatus("Set up Supabase to enable owner sign-in and live visitor counts. See supabase/setup.md.");
+    setOwnerStatus("Set up Supabase to enable owner sign-in and announcements. See supabase/setup.md.");
     return;
   }
 
   try {
     const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
-    supabaseClient = createClient(config.url, config.anonKey);
-    elements.updatesSection.hidden = false;
+    const familyAuthCallback = new URLSearchParams(window.location.search).get("family_auth") === "1";
+    supabaseClient = createClient(config.url, config.anonKey, {
+      auth: { detectSessionInUrl: !familyAuthCallback }
+    });
+    elements.updatesSection.hidden = true;
     await loadSiteUpdates();
     const { data, error } = await supabaseClient.auth.getSession();
     if (error) throw error;
@@ -458,15 +718,437 @@ async function initializeOwnerFeatures() {
         });
       }, 0);
     });
-    connectVisitorPresence();
   } catch (error) {
     setOwnerStatus(`Owner tools could not connect: ${error.message}`, true);
+  }
+}
+
+function setFamilyStatus(message, isError = false) {
+  elements.familyStatus.textContent = message;
+  elements.familyStatus.classList.toggle("error", isError);
+}
+
+async function getFamilyClient() {
+  if (familyClient) return familyClient;
+  const config = window.BIBLE_SUPABASE_CONFIG;
+  if (!config || !config.url || !config.anonKey) {
+    throw new Error("Set up Supabase first. See supabase/setup.md.");
+  }
+  const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
+  familyClient = createClient(config.url, config.anonKey, {
+    auth: {
+      storageKey: "bible-family-account-auth",
+      detectSessionInUrl: new URLSearchParams(window.location.search).get("family_auth") === "1"
+    }
+  });
+  return familyClient;
+}
+
+async function getFamilyUser(client) {
+  const { data, error } = await client.auth.getUser();
+  if (error) throw error;
+  if (!data.user) throw new Error("Sign in to the parent account first.");
+  return data.user;
+}
+
+function setFamilyChildStatus(message, isError = false) {
+  elements.familyChildStatus.textContent = message;
+  elements.familyChildStatus.classList.toggle("error", isError);
+}
+
+async function getFamilyChildClient() {
+  if (familyChildClient) return familyChildClient;
+  const config = window.BIBLE_SUPABASE_CONFIG;
+  if (!config || !config.url || !config.anonKey) {
+    throw new Error("Set up Supabase first. See supabase/setup.md.");
+  }
+  const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
+  familyChildClient = createClient(config.url, config.anonKey, {
+    auth: {
+      storageKey: "bible-family-child-device-auth",
+      detectSessionInUrl: false
+    }
+  });
+  return familyChildClient;
+}
+
+async function getFamilyChildUser(client) {
+  const { data, error } = await client.auth.getUser();
+  if (error) throw error;
+  if (!data.user || data.user.is_anonymous !== true) {
+    throw new Error("Link this device to a child profile first.");
+  }
+  return data.user;
+}
+
+async function loadFamilyChildDevice() {
+  try {
+    const client = await getFamilyChildClient();
+    const { data: sessionData, error: sessionError } = await client.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!sessionData.session) {
+      elements.enableFamilyChildReminder.hidden = true;
+      elements.familyChildLinkForm.hidden = false;
+      return;
+    }
+    const user = await getFamilyChildUser(client);
+    const { data: device, error: deviceError } = await client.from("family_child_devices")
+      .select("child_id").eq("device_user_id", user.id).maybeSingle();
+    if (deviceError) throw deviceError;
+    if (!device) {
+      elements.enableFamilyChildReminder.hidden = true;
+      elements.familyChildLinkForm.hidden = false;
+      if (familyChildProfileName) {
+        activeFamilyChildId = "";
+        familyChildProfileName = "";
+        localStorage.removeItem("bibleFamilyChildId");
+      }
+      setFamilyChildStatus("This device is not linked to a child profile. Enter a one-time code to link it.");
+      return;
+    }
+    const { data: child, error: childError } = await client.from("family_children")
+      .select("id,name,reminder_enabled,reminder_time,timezone,push_subscription")
+      .eq("id", device.child_id).maybeSingle();
+    if (childError) throw childError;
+    if (!child) throw new Error("The linked child profile is unavailable.");
+    const deviceTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    if (child.timezone !== deviceTimezone) {
+      const { error } = await client.from("family_children")
+        .update({ timezone: deviceTimezone }).eq("id", child.id);
+      if (error) throw error;
+    }
+    activeFamilyChildId = child.id;
+    familyChildProfileName = child.name;
+    familyChildNotificationsEnabled = Boolean(child.push_subscription);
+    localStorage.setItem("bibleFamilyChildId", child.id);
+    elements.familyChildLinkForm.hidden = true;
+    elements.enableFamilyChildReminder.hidden = false;
+    elements.enableFamilyChildReminder.textContent = familyChildNotificationsEnabled
+      ? "Turn off reading notifications on this device"
+      : "Enable reading notifications on this device";
+    setFamilyChildStatus(
+      `${child.name}'s device is linked. Completed narrated readings and app-setting changes are visible to the parent. ` +
+      (child.reminder_enabled
+        ? `The daily reminder is set for ${child.reminder_time}.`
+        : "The parent has not set a daily reminder yet.")
+    );
+  } catch (error) {
+    setFamilyChildStatus(`Child device setup could not be checked: ${error.message}`, true);
+  }
+}
+
+async function recordFamilyActivity(activityType, reference = null, settingName = null, settingValue = null) {
+  if (!activeFamilyChildId) return;
+  try {
+    let client = await getFamilyClient();
+    let { data: sessionData, error: sessionError } = await client.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!sessionData.session || sessionData.session.user.is_anonymous) {
+      client = await getFamilyChildClient();
+      ({ data: sessionData, error: sessionError } = await client.auth.getSession());
+      if (sessionError) throw sessionError;
+      if (!sessionData.session) return;
+      await getFamilyChildUser(client);
+    }
+    const { error } = await client.from("family_activity").insert({
+      child_id: activeFamilyChildId,
+      activity_type: activityType,
+      reference,
+      setting_name: settingName,
+      setting_value: settingValue
+    });
+    if (error) throw error;
+  } catch (error) {
+    console.error("Child activity could not be saved:", error);
+    setFamilyStatus(`Child activity could not be saved: ${error.message}`, true);
+  }
+}
+
+function renderFamilyChildren(children, activityRows, linkedDevices = []) {
+  elements.familyChildrenList.replaceChildren();
+  if (!children.length) {
+    const empty = document.createElement("p");
+    empty.className = "settings-help";
+    empty.textContent = "Add a child profile to set reading reminders and review activity.";
+    elements.familyChildrenList.appendChild(empty);
+    return;
+  }
+
+  const activityByChild = new Map();
+  const deviceByChild = new Map(linkedDevices.map(device => [device.child_id, device]));
+  for (const activity of activityRows) {
+    if (!activityByChild.has(activity.child_id)) activityByChild.set(activity.child_id, []);
+    activityByChild.get(activity.child_id).push(activity);
+  }
+
+  for (const child of children) {
+    const card = document.createElement("article");
+    card.className = "family-child-card";
+    const heading = document.createElement("h3");
+    heading.textContent = child.name;
+    const summary = document.createElement("p");
+    summary.className = "settings-help";
+    summary.textContent = child.reminder_enabled
+      ? `Daily reminder: ${child.reminder_time} (${child.timezone}).`
+      : "Daily reminder is off.";
+    if (deviceByChild.has(child.id)) summary.textContent += " One child device is linked.";
+    card.append(heading, summary);
+
+    const actions = document.createElement("div");
+    actions.className = "family-child-actions";
+    const useButton = document.createElement("button");
+    useButton.type = "button";
+    useButton.textContent = activeFamilyChildId === child.id ? "Selected on this device" : "Use on this device";
+    useButton.disabled = activeFamilyChildId === child.id;
+    useButton.addEventListener("click", () => {
+      activeFamilyChildId = child.id;
+      localStorage.setItem("bibleFamilyChildId", child.id);
+      setFamilyStatus(`${child.name} is selected on this device. Reading and setting changes will be visible to the parent.`);
+      loadFamilyDashboard();
+    });
+
+    const reminderTime = document.createElement("input");
+    reminderTime.type = "time";
+    reminderTime.value = child.reminder_time;
+    reminderTime.max = "22:59";
+    reminderTime.setAttribute("aria-label", `Daily reading time for ${child.name}`);
+    const enableReminder = document.createElement("button");
+    enableReminder.type = "button";
+    enableReminder.className = "primary-action";
+    enableReminder.textContent = child.reminder_enabled ? "Update reminder" : "Set reminder";
+    enableReminder.addEventListener("click", async () => {
+      enableReminder.disabled = true;
+      try {
+        const user = await getFamilyUser(familyClient);
+        if (!reminderTime.value || reminderTime.value >= "23:00") {
+          throw new Error("Choose a reminder time before 11:00 PM so the missed-reading alert can follow it.");
+        }
+        const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+        const { error } = await familyClient.from("family_children").update({
+          reminder_enabled: true,
+          reminder_time: reminderTime.value,
+          timezone
+        }).eq("id", child.id).eq("parent_user_id", user.id);
+        if (error) throw error;
+        setFamilyStatus(`Daily reading reminder saved for ${child.name} at ${reminderTime.value}. Enable notifications on the child's device too.`);
+        await loadFamilyDashboard();
+      } catch (error) {
+        setFamilyStatus(`Reminder could not be saved: ${error.message}`, true);
+      } finally {
+        enableReminder.disabled = false;
+      }
+    });
+
+    const disableReminder = document.createElement("button");
+    disableReminder.type = "button";
+    disableReminder.textContent = "Turn off daily reminder";
+    disableReminder.hidden = !child.reminder_enabled;
+    disableReminder.addEventListener("click", async () => {
+      disableReminder.disabled = true;
+      try {
+        const user = await getFamilyUser(familyClient);
+        const { error } = await familyClient.from("family_children").update({
+          reminder_enabled: false
+        }).eq("id", child.id).eq("parent_user_id", user.id);
+        if (error) throw error;
+        setFamilyStatus(`Daily reading reminders are off for ${child.name}.`);
+        await loadFamilyDashboard();
+      } catch (error) {
+        setFamilyStatus(`Reminder could not be turned off: ${error.message}`, true);
+      } finally {
+        disableReminder.disabled = false;
+      }
+    });
+
+    const removeButton = document.createElement("button");
+    removeButton.type = "button";
+    removeButton.className = "family-child-remove";
+    removeButton.textContent = "Delete profile";
+    removeButton.addEventListener("click", async () => {
+      if (!window.confirm(`Delete ${child.name}'s profile and its saved activity?`)) return;
+      removeButton.disabled = true;
+      try {
+        const user = await getFamilyUser(familyClient);
+        const { error } = await familyClient.from("family_children")
+          .delete().eq("id", child.id).eq("parent_user_id", user.id);
+        if (error) throw error;
+        if (activeFamilyChildId === child.id) {
+          activeFamilyChildId = "";
+          localStorage.removeItem("bibleFamilyChildId");
+        }
+        setFamilyStatus(`${child.name}'s profile and activity were deleted.`);
+        await loadFamilyDashboard();
+      } catch (error) {
+        setFamilyStatus(`Profile could not be deleted: ${error.message}`, true);
+        removeButton.disabled = false;
+      }
+    });
+    actions.append(useButton, reminderTime, enableReminder, disableReminder, removeButton);
+    card.appendChild(actions);
+
+    const generateCode = document.createElement("button");
+    generateCode.type = "button";
+    generateCode.className = "family-device-code";
+    generateCode.textContent = "Create one-time child-device code";
+    const codeMessage = document.createElement("p");
+    codeMessage.className = "account-setup-note";
+    codeMessage.hidden = true;
+    generateCode.addEventListener("click", async () => {
+      generateCode.disabled = true;
+      try {
+        const user = await getFamilyUser(familyClient);
+        const randomBytes = new Uint8Array(6);
+        window.crypto.getRandomValues(randomBytes);
+        const code = Array.from(randomBytes, byte => byte.toString(16).padStart(2, "0")).join("").toUpperCase();
+        const digest = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(code));
+        const tokenHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+        const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+        const { error } = await familyClient.from("family_device_links").insert({
+          token_hash: tokenHash,
+          child_id: child.id,
+          parent_user_id: user.id,
+          expires_at: expiresAt
+        });
+        if (error) throw error;
+        codeMessage.hidden = false;
+        codeMessage.textContent = `One-time code: ${code}. Enter it on the child's device within 30 minutes.`;
+        setFamilyStatus(`Created a one-time device code for ${child.name}.`);
+      } catch (error) {
+        setFamilyStatus(`Device code could not be created: ${error.message}`, true);
+      } finally {
+        generateCode.disabled = false;
+      }
+    });
+    card.append(generateCode, codeMessage);
+
+    const linkedDevice = deviceByChild.get(child.id);
+    if (linkedDevice) {
+      const revokeDevice = document.createElement("button");
+      revokeDevice.type = "button";
+      revokeDevice.className = "family-device-code";
+      revokeDevice.textContent = "Unlink child device";
+      revokeDevice.addEventListener("click", async () => {
+        if (!window.confirm(`Unlink the device for ${child.name}? It will stop recording activity and receiving reading reminders.`)) return;
+        revokeDevice.disabled = true;
+        try {
+          const { error } = await familyClient.rpc("revoke_family_child_device", {
+            target_child_id: child.id
+          });
+          if (error) throw error;
+          setFamilyStatus(`${child.name}'s device was unlinked.`);
+          await loadFamilyDashboard();
+        } catch (error) {
+          setFamilyStatus(`Child device could not be unlinked: ${error.message}`, true);
+          revokeDevice.disabled = false;
+        }
+      });
+      card.appendChild(revokeDevice);
+    }
+
+    const activityHeading = document.createElement("h4");
+    activityHeading.textContent = "Recent activity";
+    card.appendChild(activityHeading);
+    const activityList = document.createElement("ul");
+    activityList.className = "family-activity-list";
+    const rows = activityByChild.get(child.id) || [];
+    if (!rows.length) {
+      const empty = document.createElement("li");
+      empty.textContent = "No reading or setting activity recorded yet.";
+      activityList.appendChild(empty);
+    }
+    rows.slice(0, 20).forEach(activity => {
+      const item = document.createElement("li");
+      const happened = new Date(activity.created_at);
+      const date = Number.isNaN(happened.getTime()) ? "" : `${happened.toLocaleString()}: `;
+      item.textContent = activity.activity_type === "reading"
+        ? `${date}Read ${activity.reference}${activity.setting_value ? ` (${activity.setting_value})` : ""}`
+        : `${date}Changed ${activity.setting_name} to ${activity.setting_value}`;
+      activityList.appendChild(item);
+    });
+    card.appendChild(activityList);
+    elements.familyChildrenList.appendChild(card);
+  }
+}
+
+async function loadFamilyDashboard() {
+  try {
+    const client = await getFamilyClient();
+    const { data: sessionData, error: sessionError } = await client.auth.getSession();
+    if (sessionError) throw sessionError;
+    const user = sessionData.session && sessionData.session.user;
+    elements.familyLoginForm.hidden = Boolean(user);
+    elements.familyWorkspace.hidden = !user;
+    if (!user) {
+      setFamilyStatus("Sign in to create child profiles.");
+      return;
+    }
+    if (new URLSearchParams(window.location.search).get("family_auth") === "1") {
+      window.history.replaceState(null, "", SHARE_URL);
+    }
+
+    const [{ data: children, error: childrenError }, { data: parentPush, error: pushError }] = await Promise.all([
+      client.from("family_children")
+        .select("id,name,reminder_enabled,reminder_time,timezone")
+        .eq("parent_user_id", user.id)
+        .order("created_at", { ascending: true }),
+      client.from("family_parent_push_subscriptions")
+        .select("parent_user_id")
+        .eq("parent_user_id", user.id)
+        .maybeSingle()
+    ]);
+    if (childrenError) throw childrenError;
+    if (pushError) throw pushError;
+    let linkedDevices = [];
+    if (children.length) {
+      const { data, error } = await client.from("family_child_devices")
+        .select("child_id,device_user_id")
+        .in("child_id", children.map(child => child.id));
+      if (error) throw error;
+      linkedDevices = data;
+    }
+    familyParentAlertsEnabled = Boolean(parentPush);
+    elements.enableFamilyParentAlerts.textContent = familyParentAlertsEnabled
+      ? "Turn off missed-reading alerts on this device"
+      : "Enable missed-reading alerts on this device";
+
+    let activityRows = [];
+    if (children.length) {
+      const results = await Promise.all(children.map(child => client.from("family_activity")
+        .select("child_id,activity_type,reference,setting_name,setting_value,created_at")
+        .eq("child_id", child.id)
+        .order("created_at", { ascending: false })
+        .limit(20)));
+      for (const result of results) {
+        if (result.error) throw result.error;
+        activityRows.push(...result.data);
+      }
+    }
+    if (activeFamilyChildId && !children.some(child => child.id === activeFamilyChildId)) {
+      activeFamilyChildId = "";
+      localStorage.removeItem("bibleFamilyChildId");
+    }
+    renderFamilyChildren(children, activityRows, linkedDevices);
+    elements.familyEmail.value = user.email || "";
+    setFamilyStatus(`Signed in as ${user.email}.`);
+  } catch (error) {
+    setFamilyStatus(`Parent dashboard could not be loaded: ${error.message}`, true);
   }
 }
 
 function setReadingReminderStatus(message, isError = false) {
   elements.readingReminderStatus.textContent = message;
   elements.readingReminderStatus.classList.toggle("error", isError);
+}
+
+function setAnnouncementNotificationsStatus(message, isError = false) {
+  elements.announcementNotificationsStatus.textContent = message;
+  elements.announcementNotificationsStatus.classList.toggle("error", isError);
+}
+
+function setAnnouncementNotificationsToggle(enabled) {
+  elements.announcementNotificationsToggle.setAttribute("aria-pressed", enabled ? "true" : "false");
+  elements.announcementNotificationsToggle.classList.toggle("on", enabled);
+  elements.announcementNotificationsToggle.textContent = enabled ? "Turn off announcements" : "Turn on announcements";
 }
 
 async function getReminderClient() {
@@ -478,7 +1160,10 @@ async function getReminderClient() {
 
   const { createClient } = await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm");
   reminderClient = createClient(config.url, config.anonKey, {
-    auth: { storageKey: "bible-reading-reminder-auth" }
+    auth: {
+      storageKey: "bible-reading-reminder-auth",
+      detectSessionInUrl: false
+    }
   });
   return reminderClient;
 }
@@ -499,6 +1184,53 @@ function decodeVapidPublicKey(value) {
   const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
   const raw = window.atob(padded);
   return Uint8Array.from(raw, character => character.charCodeAt(0));
+}
+
+async function getOrCreatePushSubscription(client = null, getUser = getReminderUser) {
+  const siteConfig = window.BIBLE_SITE_CONFIG || {};
+  if (!siteConfig.vapidPublicKey) {
+    throw new Error("Add the VAPID public key to site-config.js first.");
+  }
+  if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
+    throw new Error("This browser does not support background notifications.");
+  }
+  if (!window.isSecureContext) {
+    throw new Error("Notifications require the site to be open over HTTPS or localhost.");
+  }
+
+  let permission = Notification.permission;
+  if (permission === "default") permission = await Notification.requestPermission();
+  if (permission !== "granted") {
+    throw new Error("Allow notifications for this site in your browser settings, then try again.");
+  }
+
+  const applicationServerKey = decodeVapidPublicKey(siteConfig.vapidPublicKey);
+  if (applicationServerKey.length !== 65) {
+    throw new Error("The VAPID public key in site-config.js is invalid.");
+  }
+  const activeClient = client || await getReminderClient();
+  const user = await getUser(activeClient);
+  const registration = await navigator.serviceWorker.register("./service-worker.js");
+  await navigator.serviceWorker.ready;
+  let subscription = await registration.pushManager.getSubscription();
+  const existingKey = subscription && subscription.options.applicationServerKey;
+  if (subscription && existingKey) {
+    const existingKeyBytes = new Uint8Array(existingKey);
+    const keysMatch = existingKeyBytes.length === applicationServerKey.length &&
+      existingKeyBytes.every((byte, index) => byte === applicationServerKey[index]);
+    if (!keysMatch) {
+      const unsubscribed = await subscription.unsubscribe();
+      if (!unsubscribed) throw new Error("The existing browser subscription could not be replaced.");
+      subscription = null;
+    }
+  }
+  if (!subscription) {
+    subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey
+    });
+  }
+  return { client: activeClient, user, subscription };
 }
 
 async function initializeReadingReminder() {
@@ -534,53 +1266,57 @@ async function initializeReadingReminder() {
   }
 }
 
-async function enableReadingReminder() {
+async function initializeAnnouncementNotifications() {
+  const config = window.BIBLE_SUPABASE_CONFIG;
   const siteConfig = window.BIBLE_SITE_CONFIG || {};
-  if (!siteConfig.vapidPublicKey) {
-    throw new Error("Add the VAPID public key to site-config.js first.");
+  if (!config || !config.url || !config.anonKey || !siteConfig.vapidPublicKey) {
+    setAnnouncementNotificationsToggle(false);
+    setAnnouncementNotificationsStatus("Set up Supabase and the VAPID public key to enable announcement notifications.");
+    return;
   }
   if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) {
-    throw new Error("This browser does not support background notifications.");
+    setAnnouncementNotificationsToggle(false);
+    setAnnouncementNotificationsStatus("This browser does not support background notifications.");
+    return;
   }
-  if (!window.isSecureContext) {
-    throw new Error("Reminders require the site to be open over HTTPS or localhost.");
+  if (Notification.permission === "denied") {
+    setAnnouncementNotificationsToggle(false);
+    setAnnouncementNotificationsStatus("Notifications are blocked for this site. Allow them in browser settings to enable alerts.", true);
+    return;
   }
+
+  try {
+    const client = await getReminderClient();
+    const { data: sessionData, error: sessionError } = await client.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!sessionData.session) {
+      setAnnouncementNotificationsToggle(false);
+      setAnnouncementNotificationsStatus("Announcement notifications are off on this device.");
+      return;
+    }
+
+    const { data, error } = await client
+      .from("announcement_subscriptions")
+      .select("user_id")
+      .eq("user_id", sessionData.session.user.id)
+      .maybeSingle();
+    if (error) throw error;
+    setAnnouncementNotificationsToggle(Boolean(data));
+    setAnnouncementNotificationsStatus(
+      data ? "Announcement notifications are enabled on this device." : "Announcement notifications are off on this device."
+    );
+  } catch (error) {
+    setAnnouncementNotificationsToggle(false);
+    setAnnouncementNotificationsStatus(`Notification setup could not be checked: ${error.message}`, true);
+  }
+}
+
+async function enableReadingReminder() {
   if (!elements.readingReminderTime.value) {
     throw new Error("Choose a daily reminder time.");
   }
 
-  let permission = Notification.permission;
-  if (permission === "default") permission = await Notification.requestPermission();
-  if (permission !== "granted") {
-    throw new Error("Allow notifications for this site in your browser settings, then try again.");
-  }
-
-  const applicationServerKey = decodeVapidPublicKey(siteConfig.vapidPublicKey);
-  if (applicationServerKey.length !== 65) {
-    throw new Error("The VAPID public key in site-config.js is invalid.");
-  }
-  const client = await getReminderClient();
-  const user = await getReminderUser(client);
-  const registration = await navigator.serviceWorker.register("./service-worker.js");
-  await navigator.serviceWorker.ready;
-  let subscription = await registration.pushManager.getSubscription();
-  const existingKey = subscription && subscription.options.applicationServerKey;
-  if (subscription && existingKey) {
-    const existingKeyBytes = new Uint8Array(existingKey);
-    const keysMatch = existingKeyBytes.length === applicationServerKey.length &&
-      existingKeyBytes.every((byte, index) => byte === applicationServerKey[index]);
-    if (!keysMatch) {
-      const unsubscribed = await subscription.unsubscribe();
-      if (!unsubscribed) throw new Error("The existing browser subscription could not be replaced.");
-      subscription = null;
-    }
-  }
-  if (!subscription) {
-    subscription = await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey
-    });
-  }
+  const { client, user, subscription } = await getOrCreatePushSubscription();
 
   const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const { error } = await client.from("reading_reminders").upsert({
@@ -593,6 +1329,7 @@ async function enableReadingReminder() {
   if (error) throw error;
 
   setReadingReminderStatus(`Daily reminder enabled for ${elements.readingReminderTime.value}.`);
+  recordFamilyActivity("setting", null, "Daily reading reminder", `On at ${elements.readingReminderTime.value}`);
 }
 
 async function disableReadingReminder() {
@@ -613,58 +1350,129 @@ async function disableReadingReminder() {
     .eq("user_id", data.session.user.id);
   if (error) throw error;
 
+  await removePushSubscriptionIfUnused(reminderClient, data.session.user.id);
+  setReadingReminderStatus("Daily reminder turned off.");
+  recordFamilyActivity("setting", null, "Daily reading reminder", "Off");
+}
+
+async function removePushSubscriptionIfUnused(client, userId) {
+  const [reminderResult, announcementResult] = await Promise.all([
+    client.from("reading_reminders").select("user_id").eq("user_id", userId).maybeSingle(),
+    client.from("announcement_subscriptions").select("user_id").eq("user_id", userId).maybeSingle()
+  ]);
+  if (reminderResult.error) throw reminderResult.error;
+  if (announcementResult.error) throw announcementResult.error;
+  if (reminderResult.data || announcementResult.data) return;
+
+  if (window.BIBLE_SUPABASE_CONFIG && window.BIBLE_SUPABASE_CONFIG.url && window.BIBLE_SUPABASE_CONFIG.anonKey) {
+    const familyAccessClient = await getFamilyClient();
+    const { data: familySession, error: familySessionError } = await familyAccessClient.auth.getSession();
+    if (familySessionError) throw familySessionError;
+    if (familySession.session) {
+      const familyUserId = familySession.session.user.id;
+      const [childResult, parentPushResult] = await Promise.all([
+        familyAccessClient.from("family_children")
+          .select("id")
+          .eq("parent_user_id", familyUserId)
+          .not("push_subscription", "is", null)
+          .limit(1),
+        familyAccessClient.from("family_parent_push_subscriptions")
+          .select("parent_user_id")
+          .eq("parent_user_id", familyUserId)
+          .maybeSingle()
+      ]);
+      if (childResult.error) throw childResult.error;
+      if (parentPushResult.error) throw parentPushResult.error;
+      if ((childResult.data && childResult.data.length) || parentPushResult.data) return;
+    }
+
+    const childAccessClient = await getFamilyChildClient();
+    const { data: childSession, error: childSessionError } = await childAccessClient.auth.getSession();
+    if (childSessionError) throw childSessionError;
+    if (childSession.session) {
+      const { data: device, error: deviceError } = await childAccessClient.from("family_child_devices")
+        .select("child_id")
+        .eq("device_user_id", childSession.session.user.id)
+        .maybeSingle();
+      if (deviceError) throw deviceError;
+      if (device) {
+        const { data: child, error: childError } = await childAccessClient.from("family_children")
+          .select("id")
+          .eq("id", device.child_id)
+          .not("push_subscription", "is", null)
+          .maybeSingle();
+        if (childError) throw childError;
+        if (child) return;
+      }
+    }
+  }
+  if (!supabaseClient) return;
+
+  const { data: ownerData, error: ownerError } = await supabaseClient.auth.getUser();
+  if (ownerError) throw ownerError;
+  if (
+    ownerData.user &&
+    ownerData.user.email?.toLowerCase() === OWNER_EMAIL &&
+    ownerData.user.email_confirmed_at
+  ) {
+    const { data: ownerEvent, error: eventError } = await supabaseClient
+      .from("owner_event_reminders")
+      .select("user_id")
+      .is("sent_at", null)
+      .gt("event_at", new Date().toISOString())
+      .maybeSingle();
+    if (eventError) throw eventError;
+    if (ownerEvent) return;
+  } else {
+    return;
+  }
+
   const registration = await navigator.serviceWorker.getRegistration();
   const subscription = registration && await registration.pushManager.getSubscription();
   if (subscription) await subscription.unsubscribe();
-  setReadingReminderStatus("Daily reminder turned off.");
 }
 
-async function updateTotalVisitCount(counterUrl) {
-  try {
-    const response = await fetch(counterUrl);
-    if (!response.ok) throw new Error(`Counter returned HTTP ${response.status}`);
-    const result = await response.json();
-    if (typeof result.count !== "string" && typeof result.count !== "number") {
-      throw new Error("Counter response did not include a valid total.");
-    }
-    elements.siteVisitCount.textContent = String(result.count);
-    elements.siteVisitStatus.textContent = "Page views";
-  } catch (error) {
-    elements.siteVisitStatus.textContent = `Visit count unavailable: ${error.message}`;
-  }
+async function enableAnnouncementNotifications() {
+  const { client, user, subscription } = await getOrCreatePushSubscription();
+  const { error } = await client.from("announcement_subscriptions").upsert({
+    user_id: user.id,
+    subscription: subscription.toJSON()
+  }, { onConflict: "user_id" });
+  if (error) throw error;
+
+  setAnnouncementNotificationsToggle(true);
+  setAnnouncementNotificationsStatus("Announcement notifications are enabled on this device.");
+  recordFamilyActivity("setting", null, "Announcement notifications", "On");
 }
 
-function initializeVisitCounter() {
-  const code = SITE_CONFIG.goatCounterCode;
-  if (!code || !/^[a-z0-9-]+$/i.test(code)) {
-    elements.siteVisitStatus.textContent = "Add your GoatCounter site code in site-config.js.";
+async function disableAnnouncementNotifications() {
+  const client = await getReminderClient();
+  const { data, error: sessionError } = await client.auth.getSession();
+  if (sessionError) throw sessionError;
+  if (!data.session) {
+    setAnnouncementNotificationsToggle(false);
+    setAnnouncementNotificationsStatus("Announcement notifications are already off on this device.");
     return;
   }
 
-  const publicUrl = SITE_CONFIG.publicUrl;
-  if (!publicUrl || window.location.origin !== new URL(publicUrl).origin) {
-    elements.siteVisitStatus.textContent = "Visit counter is active on the published website.";
-    return;
-  }
+  const userId = data.session.user.id;
+  const { error } = await client
+    .from("announcement_subscriptions")
+    .delete()
+    .eq("user_id", userId);
+  if (error) throw error;
 
-  const goatCounterUrl = `https://${code}.goatcounter.com`;
-  const counterUrl = `${goatCounterUrl}/counter/TOTAL.json`;
-  const script = document.createElement("script");
-  script.src = "https://gc.zgo.at/count.js";
-  script.async = true;
-  script.dataset.goatcounter = `${goatCounterUrl}/count`;
-  script.addEventListener("load", () => {
-    window.setTimeout(() => updateTotalVisitCount(counterUrl), 1200);
-  });
-  script.addEventListener("error", () => {
-    elements.siteVisitStatus.textContent = "Visit tracking could not load; check your connection or blocker.";
-  });
-  document.head.appendChild(script);
+  await removePushSubscriptionIfUnused(client, userId);
+  setAnnouncementNotificationsToggle(false);
+  setAnnouncementNotificationsStatus("Announcement notifications turned off.");
+  recordFamilyActivity("setting", null, "Announcement notifications", "Off");
 }
 
 function stopKidsPractice() {
+  const wasEnabled = state.kidsPractice;
   state.kidsPractice = false;
   elements.kidsPractice.checked = false;
+  if (wasEnabled) recordFamilyActivity("setting", null, "Kids Practice", "Off");
   if (state.kidsPracticeTimer !== null) {
     window.clearTimeout(state.kidsPracticeTimer);
     state.kidsPracticeTimer = null;
@@ -679,6 +1487,7 @@ function startKidsPractice() {
   }
 
   state.kidsPractice = true;
+  recordFamilyActivity("setting", null, "Kids Practice", "On");
   state.kidsPracticeTimer = window.setTimeout(() => {
     state.kidsPracticeTimer = null;
     stopSpeech(false);
@@ -821,7 +1630,11 @@ function speakVerse() {
   const utterance = createUtterance(`${book.name} chapter ${chapterNumber}, verse ${verseNumber}. ${text}`);
   state.currentSpeechMode = "verse";
   state.currentSpeechVerse = verseIndex;
-  utterance.addEventListener("start", () => setReadingStatus(`Reading ${currentReference(verseIndex)} — press Stop to stop`, true));
+  utterance.addEventListener("start", () => {
+    state.currentSpeechStartedAt = Date.now();
+    state.speechStartVerseIndex = verseIndex;
+    setReadingStatus(`Reading ${currentReference(verseIndex)} — press Stop to stop`, true);
+  });
   utterance.addEventListener("end", () => finishSpeechAt(verseIndex));
   utterance.addEventListener("error", event => {
     if (event.error !== "canceled" && event.error !== "interrupted") {
@@ -843,10 +1656,13 @@ function speakChapter() {
   const book = state.books[state.bookIndex];
   const verses = book.chapters[state.chapterIndex];
   state.currentSpeechMode = "chapter";
+  state.currentSpeechStartedAt = 0;
+  state.speechStartVerseIndex = state.selectedVerseIndex;
   for (let index = state.selectedVerseIndex; index < verses.length; index++) {
     const text = verses[index];
     const utterance = createUtterance(`${index + 1}. ${text}`);
     utterance.addEventListener("start", () => {
+      if (!state.currentSpeechStartedAt) state.currentSpeechStartedAt = Date.now();
       state.currentSpeechVerse = index;
       setReadingStatus(`Reading ${currentReference(index)} — press Stop to stop`, true);
     });
@@ -876,8 +1692,29 @@ function getPassageSelection() {
   return selection.toString().replace(/\s+/g, " ").trim();
 }
 
+function getPassageSelectionReference() {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed) return "";
+  const verseForNode = node => {
+    const element = node && (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement);
+    return element && element.closest(".verse");
+  };
+  const anchorVerse = verseForNode(selection.anchorNode);
+  const focusVerse = verseForNode(selection.focusNode);
+  if (!anchorVerse || !focusVerse) return "";
+  const anchor = anchorVerse.dataset.key.split(":").map(Number);
+  const focus = focusVerse.dataset.key.split(":").map(Number);
+  if (anchor[0] !== focus[0] || anchor[1] !== focus[1]) return "";
+  const start = Math.min(anchor[2], focus[2]) + 1;
+  const end = Math.max(anchor[2], focus[2]) + 1;
+  const book = state.books[anchor[0]];
+  if (!book) return "";
+  return `${book.name} ${anchor[1] + 1}:${start}${start === end ? "" : `-${end}`}`;
+}
+
 function speakSelection() {
   const text = getPassageSelection();
+  const reference = getPassageSelectionReference();
   if (!text) {
     setReadingStatus("Drag across the Bible words you want to read first.");
     return;
@@ -891,7 +1728,12 @@ function speakSelection() {
   const utterance = createUtterance(text);
   state.currentSpeechMode = "selection";
   state.currentSpeechWord = "";
-  utterance.addEventListener("start", () => setReadingStatus("Reading your selected text — press Stop to stop", true));
+  state.currentSpeechSelectionReference = reference;
+  state.currentSpeechStartedAt = 0;
+  utterance.addEventListener("start", () => {
+    state.currentSpeechStartedAt = Date.now();
+    setReadingStatus("Reading your selected text — press Stop to stop", true);
+  });
   utterance.addEventListener("boundary", event => {
     const spokenText = text.slice(0, event.charIndex + (event.charLength || 0)).trimEnd();
     const word = spokenText.match(/[^\s]+$/);
@@ -901,6 +1743,13 @@ function speakSelection() {
     }
   });
   utterance.addEventListener("end", () => {
+    if (state.currentSpeechSelectionReference) {
+      const elapsedSeconds = Math.max(0, Math.round((Date.now() - state.currentSpeechStartedAt) / 1000));
+      const duration = elapsedSeconds < 60 ? "under 1 min" : `${Math.round(elapsedSeconds / 60)} min`;
+      recordFamilyActivity("reading", state.currentSpeechSelectionReference, null, duration);
+    }
+    state.currentSpeechStartedAt = 0;
+    state.currentSpeechSelectionReference = "";
     state.currentSpeechMode = null;
     state.currentSpeechWord = "";
     setReadingStatus("Finished reading the selected text.");
@@ -908,6 +1757,8 @@ function speakSelection() {
   utterance.addEventListener("error", event => {
     if (event.error !== "canceled" && event.error !== "interrupted") {
       state.currentSpeechMode = null;
+      state.currentSpeechStartedAt = 0;
+      state.currentSpeechSelectionReference = "";
       setReadingStatus("Speech could not be played. Try again.");
     }
   });
@@ -924,6 +1775,22 @@ function updateSelectionStatus() {
 }
 
 function finishSpeechAt(index, chapterFinished = false) {
+  const speechMode = state.currentSpeechMode;
+  if (speechMode === "verse" || speechMode === "chapter") {
+    const book = state.books[state.bookIndex];
+    const chapter = state.chapterIndex + 1;
+    const startVerse = state.speechStartVerseIndex + 1;
+    const endVerse = index + 1;
+    const reference = speechMode === "chapter"
+      ? `${book.name} ${chapter}:${startVerse}-${endVerse}`
+      : `${book.name} ${chapter}:${endVerse}`;
+    const elapsedSeconds = state.currentSpeechStartedAt
+      ? Math.max(0, Math.round((Date.now() - state.currentSpeechStartedAt) / 1000))
+      : 0;
+    const duration = elapsedSeconds < 60 ? "under 1 min" : `${Math.round(elapsedSeconds / 60)} min`;
+    recordFamilyActivity("reading", reference, null, duration);
+  }
+  state.currentSpeechStartedAt = 0;
   clearSleepTimer();
   state.selectedVerseIndex = index;
   state.currentSpeechVerse = null;
@@ -951,6 +1818,8 @@ function stopSpeech(showStatus = true, preserveKidsPractice = false) {
   state.currentSpeechMode = null;
   state.currentSpeechVerse = null;
   state.currentSpeechWord = "";
+  state.currentSpeechStartedAt = 0;
+  state.currentSpeechSelectionReference = "";
   elements.pauseSpeech.textContent = "Ⅱ";
   elements.pauseSpeech.title = "Pause speech";
   if (!showStatus) return;
@@ -1316,10 +2185,83 @@ document.querySelector("#searchButton").addEventListener("click", () => {
   elements.searchInput.focus();
 });
 document.querySelector("#settingsButton").addEventListener("click", () => {
-  elements.settingsDialog.showModal();
+  if (state.kidsMode) {
+    requestParentPin(() => elements.settingsDialog.showModal(), "verify");
+  } else {
+    elements.settingsDialog.showModal();
+  }
 });
 document.querySelector("#closeSettings").addEventListener("click", () => {
   elements.settingsDialog.close();
+});
+elements.parentPinForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const submittedMode = parentPinMode;
+  elements.parentPinSubmit.disabled = true;
+  elements.cancelParentPin.disabled = true;
+  try {
+    const pin = elements.parentPinInput.value;
+    if (submittedMode === "setup") {
+      if (pin !== elements.parentPinConfirmInput.value) {
+        elements.parentPinStatus.textContent = "The PINs do not match.";
+        elements.parentPinStatus.classList.add("error");
+        elements.parentPinConfirmInput.focus();
+        return;
+      }
+      await saveParentPin(pin);
+      clearParentPinFailures();
+      elements.parentPinControl.hidden = false;
+    } else {
+      const lockUntil = Number(localStorage.getItem(PARENT_PIN_LOCK_KEY) || "0");
+      if (Number.isFinite(lockUntil) && lockUntil > Date.now()) {
+        elements.parentPinStatus.textContent =
+          `Too many incorrect attempts. Try again in ${Math.ceil((lockUntil - Date.now()) / 1000)} seconds.`;
+        elements.parentPinStatus.classList.add("error");
+        return;
+      }
+      const record = getParentPinRecord();
+      if (!record) throw new Error("No parent PIN is set on this device.");
+      const enteredHash = await hashParentPin(pin, record.salt, record.iterations);
+      if (!parentPinHashesMatch(enteredHash, record.hash)) {
+        const cooldown = registerParentPinFailure();
+        elements.parentPinStatus.textContent = cooldown
+          ? `Too many incorrect attempts. Try again in ${cooldown} seconds.`
+          : "That PIN is incorrect.";
+        elements.parentPinStatus.classList.add("error");
+        elements.parentPinInput.value = "";
+        elements.parentPinInput.focus();
+        return;
+      }
+      clearParentPinFailures();
+    }
+
+    const action = parentPinAction;
+    parentPinAction = null;
+    elements.parentPinDialog.close();
+    if (action) action();
+  } catch (error) {
+    elements.parentPinStatus.textContent = `Parent PIN could not be verified: ${error.message}`;
+    elements.parentPinStatus.classList.add("error");
+  } finally {
+    elements.parentPinSubmit.disabled = false;
+    elements.cancelParentPin.disabled = false;
+  }
+});
+elements.cancelParentPin.addEventListener("click", () => {
+  parentPinAction = null;
+  elements.parentPinDialog.close();
+});
+elements.parentPinDialog.addEventListener("cancel", event => {
+  if (elements.parentPinSubmit.disabled) {
+    event.preventDefault();
+    return;
+  }
+  parentPinAction = null;
+});
+elements.changeParentPin.addEventListener("click", () => {
+  requestParentPin(() => {
+    requestParentPin(() => setReadingStatus("Parent PIN changed on this device."), "setup");
+  }, "verify");
 });
 elements.enableReadingReminder.addEventListener("click", async () => {
   elements.enableReadingReminder.disabled = true;
@@ -1341,10 +2283,30 @@ elements.disableReadingReminder.addEventListener("click", async () => {
     elements.disableReadingReminder.disabled = false;
   }
 });
+elements.announcementNotificationsToggle.addEventListener("click", async () => {
+  elements.announcementNotificationsToggle.disabled = true;
+  try {
+    if (elements.announcementNotificationsToggle.getAttribute("aria-pressed") === "true") {
+      await disableAnnouncementNotifications();
+    } else {
+      await enableAnnouncementNotifications();
+    }
+  } catch (error) {
+    const turningOff = elements.announcementNotificationsToggle.getAttribute("aria-pressed") === "true";
+    setAnnouncementNotificationsStatus(
+      `Announcement notifications could not be ${turningOff ? "turned off" : "enabled"}: ${error.message}`,
+      true
+    );
+  } finally {
+    elements.announcementNotificationsToggle.disabled = false;
+  }
+});
 document.querySelector("#accountButton").addEventListener("click", () => {
   const savedProfile = JSON.parse(localStorage.getItem("bibleGuestProfile") || "null");
   elements.profileName.value = savedProfile && typeof savedProfile.name === "string" ? savedProfile.name : "";
-  elements.accountEmail.value = savedProfile && typeof savedProfile.email === "string" ? savedProfile.email : "";
+  if (savedProfile && typeof savedProfile.email === "string") {
+    localStorage.setItem("bibleGuestProfile", JSON.stringify({ name: savedProfile.name }));
+  }
   elements.accountDialog.showModal();
 });
 document.querySelector("#closeAccount").addEventListener("click", () => elements.accountDialog.close());
@@ -1352,15 +2314,13 @@ elements.profileName.addEventListener("input", () => elements.profileName.setCus
 elements.profileForm.addEventListener("submit", event => {
   event.preventDefault();
   const name = elements.profileName.value.trim();
-  const email = elements.accountEmail.value.trim();
   if (!name) {
     elements.profileName.setCustomValidity("Enter a name to save this profile.");
     elements.profileName.reportValidity();
     return;
   }
   elements.profileName.value = name;
-  elements.accountEmail.value = email;
-  localStorage.setItem("bibleGuestProfile", JSON.stringify({ name, email }));
+  localStorage.setItem("bibleGuestProfile", JSON.stringify({ name }));
   localStorage.setItem("bibleAccountMode", "guest");
   elements.accountDialog.close();
   setReadingStatus(`Welcome, ${name}. Your guest profile is saved on this device.`);
@@ -1369,6 +2329,163 @@ document.querySelector("#continueAsGuest").addEventListener("click", () => {
   localStorage.setItem("bibleAccountMode", "guest");
   elements.accountDialog.close();
   setReadingStatus("You're continuing as a guest without saving a name or email.");
+});
+elements.openFamilyDashboard.addEventListener("click", async () => {
+  elements.accountDialog.close();
+  elements.familyDialog.showModal();
+  await Promise.all([loadFamilyDashboard(), loadFamilyChildDevice()]);
+});
+elements.closeFamilyDashboard.addEventListener("click", () => elements.familyDialog.close());
+elements.familyLoginForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  elements.sendFamilySignInLink.disabled = true;
+  try {
+    const client = await getFamilyClient();
+    const { error } = await client.auth.signInWithOtp({
+      email: elements.familyEmail.value.trim(),
+      options: {
+        emailRedirectTo: `${SHARE_URL}?family_auth=1`,
+        shouldCreateUser: true
+      }
+    });
+    if (error) throw error;
+    setFamilyStatus("Check your email for a secure sign-in link. Open it on this device to continue.");
+  } catch (error) {
+    setFamilyStatus(`Sign-in link could not be sent: ${error.message}`, true);
+  } finally {
+    elements.sendFamilySignInLink.disabled = false;
+  }
+});
+elements.familyChildLinkForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  elements.linkFamilyChildDevice.disabled = true;
+  try {
+    const client = await getFamilyChildClient();
+    const { data: sessionData, error: sessionError } = await client.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!sessionData.session) {
+      const { error } = await client.auth.signInAnonymously();
+      if (error) throw error;
+    }
+    await getFamilyChildUser(client);
+    const { data, error } = await client.functions.invoke("link-family-child-device", {
+      body: { code: elements.familyChildLinkCode.value.trim().toUpperCase() }
+    });
+    if (error) throw error;
+    if (!data || !data.child || !data.child.id || !data.child.name) {
+      throw new Error("The link service returned an invalid child profile.");
+    }
+    activeFamilyChildId = data.child.id;
+    familyChildProfileName = data.child.name;
+    localStorage.setItem("bibleFamilyChildId", data.child.id);
+    elements.familyChildLinkForm.reset();
+    setFamilyChildStatus(`This device is linked to ${data.child.name}. The parent can see completed readings and app-setting changes.`);
+    await loadFamilyChildDevice();
+  } catch (error) {
+    setFamilyChildStatus(`This device could not be linked: ${error.message}`, true);
+  } finally {
+    elements.linkFamilyChildDevice.disabled = false;
+  }
+});
+elements.enableFamilyChildReminder.addEventListener("click", async () => {
+  elements.enableFamilyChildReminder.disabled = true;
+  try {
+    const client = await getFamilyChildClient();
+    await getFamilyChildUser(client);
+    let update;
+    if (familyChildNotificationsEnabled) {
+      update = await client.from("family_children").update({ push_subscription: null })
+        .eq("id", activeFamilyChildId);
+    } else {
+      const { subscription } = await getOrCreatePushSubscription(client, getFamilyChildUser);
+      update = await client.from("family_children").update({
+        push_subscription: subscription.toJSON()
+      }).eq("id", activeFamilyChildId);
+    }
+    const { error } = update;
+    if (error) throw error;
+    setFamilyChildStatus(
+      familyChildNotificationsEnabled
+        ? `Reading notifications are off for ${familyChildProfileName} on this device.`
+        : `Reading notifications are enabled for ${familyChildProfileName} on this device.`
+    );
+    await loadFamilyChildDevice();
+  } catch (error) {
+    setFamilyChildStatus(`Reading notifications could not be enabled: ${error.message}`, true);
+  } finally {
+    elements.enableFamilyChildReminder.disabled = false;
+  }
+});
+elements.familyChildForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const name = elements.familyChildName.value.trim();
+  const reminderTime = elements.familyChildReminderTime.value;
+  if (!name || !reminderTime || reminderTime >= "23:00") {
+    setFamilyStatus("Enter a child name and a reminder time before 11:00 PM.", true);
+    return;
+  }
+  const submitButton = elements.familyChildForm.querySelector("button[type='submit']");
+  submitButton.disabled = true;
+  try {
+    const user = await getFamilyUser(await getFamilyClient());
+    const { error } = await familyClient.from("family_children").insert({
+      parent_user_id: user.id,
+      name,
+      reminder_enabled: false,
+      reminder_time: reminderTime,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+    });
+    if (error) throw error;
+    elements.familyChildForm.reset();
+    elements.familyChildReminderTime.value = "19:00";
+    setFamilyStatus(`Added ${name}'s profile. Select it on the child's device, then enable notifications there.`);
+    await loadFamilyDashboard();
+  } catch (error) {
+    setFamilyStatus(`Child profile could not be added: ${error.message}`, true);
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+elements.enableFamilyParentAlerts.addEventListener("click", async () => {
+  elements.enableFamilyParentAlerts.disabled = true;
+  try {
+    const client = await getFamilyClient();
+    const user = await getFamilyUser(client);
+    if (familyParentAlertsEnabled) {
+      const { error } = await client.from("family_parent_push_subscriptions")
+        .delete().eq("parent_user_id", user.id);
+      if (error) throw error;
+      setFamilyStatus("Missed-reading alerts are off on this device.");
+    } else {
+      const { subscription } = await getOrCreatePushSubscription(client, getFamilyUser);
+      const { error } = await client.from("family_parent_push_subscriptions").upsert({
+        parent_user_id: user.id,
+        subscription: subscription.toJSON(),
+        updated_at: new Date().toISOString()
+      }, { onConflict: "parent_user_id" });
+      if (error) throw error;
+      setFamilyStatus("Missed-reading alerts are enabled on this device.");
+    }
+    await loadFamilyDashboard();
+  } catch (error) {
+    setFamilyStatus(`Parent alerts could not be updated: ${error.message}`, true);
+  } finally {
+    elements.enableFamilyParentAlerts.disabled = false;
+  }
+});
+elements.familySignOut.addEventListener("click", async () => {
+  try {
+    const client = await getFamilyClient();
+    const { error } = await client.auth.signOut();
+    if (error) throw error;
+    activeFamilyChildId = "";
+    localStorage.removeItem("bibleFamilyChildId");
+    renderFamilyChildren([], []);
+    await loadFamilyDashboard();
+    setFamilyStatus("Signed out of the parent account.");
+  } catch (error) {
+    setFamilyStatus(`Could not sign out: ${error.message}`, true);
+  }
 });
 elements.ownerAccessButton.addEventListener("click", () => {
   elements.accountDialog.close();
@@ -1387,7 +2504,7 @@ elements.ownerLoginForm.addEventListener("submit", async event => {
     const { error } = await supabaseClient.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: window.location.href
+        redirectTo: SHARE_URL
       }
     });
     if (error) throw error;
@@ -1404,69 +2521,157 @@ elements.ownerSignOut.addEventListener("click", async () => {
   }
   setOwnerStatus("Signed out.");
 });
-elements.saveOwnerEvent.addEventListener("click", () => {
-  localStorage.setItem("ownerBibleEvent", JSON.stringify({
-    title: elements.eventTitle.value.trim(),
-    date: elements.eventDate.value,
-    time: elements.eventTime.value,
-    details: elements.eventDetails.value.trim()
-  }));
-  setOwnerStatus("Event saved for the owner.");
+elements.saveOwnerEvent.addEventListener("click", async () => {
+  elements.saveOwnerEvent.disabled = true;
+  try {
+    if (!supabaseClient) throw new Error("Set up Supabase before saving a private event reminder.");
+    const { data: userData, error: userError } = await supabaseClient.auth.getUser();
+    if (userError) throw userError;
+    const user = userData.user;
+    if (!user || user.email?.toLowerCase() !== OWNER_EMAIL || !user.email_confirmed_at) {
+      throw new Error("Sign in with the confirmed owner account first.");
+    }
+
+    const title = elements.eventTitle.value.trim();
+    const details = elements.eventDetails.value.trim();
+    if (!title || !elements.eventDate.value || !elements.eventTime.value) {
+      throw new Error("Enter an event name, date, and time.");
+    }
+    const eventAt = new Date(`${elements.eventDate.value}T${elements.eventTime.value}`);
+    if (Number.isNaN(eventAt.getTime())) throw new Error("Enter a valid event date and time.");
+    const leadMinutes = Number(elements.eventLeadTime.value);
+    const notifyAt = new Date(eventAt.getTime() - leadMinutes * 60 * 1000);
+    if (notifyAt <= new Date()) {
+      throw new Error("The selected reminder time has already passed. Choose a future event or shorter lead time.");
+    }
+
+    const { subscription } = await getOrCreatePushSubscription();
+    const { error } = await supabaseClient.from("owner_event_reminders").upsert({
+      user_id: user.id,
+      title,
+      details,
+      event_at: eventAt.toISOString(),
+      notify_at: notifyAt.toISOString(),
+      lead_minutes: leadMinutes,
+      subscription: subscription.toJSON(),
+      sent_at: null,
+      claim_expires_at: null
+    }, { onConflict: "user_id" });
+    if (error) throw error;
+    localStorage.removeItem("ownerBibleEvent");
+    setOwnerStatus(`Private event reminder saved for ${notifyAt.toLocaleString()}.`);
+  } catch (error) {
+    setOwnerStatus(`Private event reminder could not be saved: ${error.message}`, true);
+  } finally {
+    elements.saveOwnerEvent.disabled = false;
+  }
 });
-elements.clearEvent.addEventListener("click", () => {
-  elements.eventTitle.value = "";
-  elements.eventDate.value = "";
-  elements.eventTime.value = "";
-  elements.eventDetails.value = "";
-  localStorage.removeItem("ownerBibleEvent");
-  setOwnerStatus("Owner event cleared.");
+elements.clearEvent.addEventListener("click", async () => {
+  elements.clearEvent.disabled = true;
+  try {
+    if (!supabaseClient) throw new Error("Set up Supabase before clearing the private event.");
+    const { data: userData, error: userError } = await supabaseClient.auth.getUser();
+    if (userError) throw userError;
+    const user = userData.user;
+    if (!user || user.email?.toLowerCase() !== OWNER_EMAIL || !user.email_confirmed_at) {
+      throw new Error("Sign in with the confirmed owner account first.");
+    }
+
+    const { error } = await supabaseClient
+      .from("owner_event_reminders")
+      .delete()
+      .eq("user_id", user.id);
+    if (error) throw error;
+    localStorage.removeItem("ownerBibleEvent");
+    await loadOwnerEventReminder(user.id);
+    const client = await getReminderClient();
+    const { data: reminderUser, error: sessionError } = await client.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (reminderUser.session) {
+      await removePushSubscriptionIfUnused(client, reminderUser.session.user.id);
+    }
+    setOwnerStatus("Private event reminder cleared.");
+  } catch (error) {
+    setOwnerStatus(`Private event reminder could not be cleared: ${error.message}`, true);
+  } finally {
+    elements.clearEvent.disabled = false;
+  }
 });
 elements.updateForm.addEventListener("submit", async event => {
   event.preventDefault();
   if (!supabaseClient) {
-    setOwnerStatus("Set up Supabase before publishing updates.", true);
+    setOwnerStatus("Set up Supabase before publishing announcements.", true);
     return;
   }
 
   const title = elements.updateTitle.value.trim();
   const body = elements.updateBody.value.trim();
   if (!title || !body) {
-    setOwnerStatus("Enter both an update title and details.", true);
+    setOwnerStatus("Enter an announcement title and details.", true);
     return;
   }
 
   const submitButton = document.querySelector("#publishUpdate");
   submitButton.disabled = true;
   try {
-    const { error } = await supabaseClient.from("site_updates").insert({ title, body });
+    const { data: announcement, error } = await supabaseClient
+      .from("site_updates")
+      .insert({ title, body })
+      .select("id")
+      .single();
     if (error) throw error;
     elements.updateForm.reset();
-    setOwnerStatus("Update published.");
-    await loadSiteUpdates();
+    await loadSiteUpdates(true);
+    const { data: notificationResult, error: notificationError } = await supabaseClient.functions.invoke(
+      "send-announcement-notifications",
+      { body: { id: announcement.id, title, body } }
+    );
+    if (notificationError) {
+      setOwnerStatus(`Announcement published, but push notifications could not be sent: ${notificationError.message}`, true);
+      return;
+    }
+    if (notificationResult.failed || notificationResult.expired) {
+      setOwnerStatus(`Announcement published; sent to ${notificationResult.sent} device(s), but ${notificationResult.failed + notificationResult.expired} could not be notified.`, true);
+    } else if (notificationResult.sent) {
+      setOwnerStatus(`Announcement published and sent to ${notificationResult.sent} device(s).`);
+    } else {
+      setOwnerStatus("Announcement published. No devices are subscribed to announcement notifications yet.");
+    }
   } catch (error) {
-    setOwnerStatus(`Update could not be published: ${error.message}`, true);
+    setOwnerStatus(`Announcement could not be published: ${error.message}`, true);
   } finally {
     submitButton.disabled = false;
   }
 });
+elements.refreshAnnouncementCounts.addEventListener("click", async () => {
+  elements.refreshAnnouncementCounts.disabled = true;
+  try {
+    await loadSiteUpdates(true);
+  } catch (error) {
+    setOwnerStatus(`Announcement counts could not be refreshed: ${error.message}`, true);
+  } finally {
+    elements.refreshAnnouncementCounts.disabled = false;
+  }
+});
 elements.ownerUpdatesList.addEventListener("click", async event => {
   const button = event.target.closest("[data-delete-update]");
-  if (!button || !window.confirm("Delete this update from the public feed?")) return;
+  if (!button || !window.confirm("Delete this announcement from the public feed?")) return;
   try {
     const { error } = await supabaseClient
       .from("site_updates")
       .delete()
       .eq("id", button.dataset.deleteUpdate);
     if (error) throw error;
-    setOwnerStatus("Update deleted.");
-    await loadSiteUpdates();
+    setOwnerStatus("Announcement deleted.");
+    await loadSiteUpdates(true);
   } catch (error) {
-    setOwnerStatus(`Update could not be deleted: ${error.message}`, true);
+    setOwnerStatus(`Announcement could not be deleted: ${error.message}`, true);
   }
 });
 elements.shareButton.addEventListener("click", () => {
   elements.shareLink.value = SHARE_URL;
   elements.whatsappShare.href = `https://wa.me/?text=${encodeURIComponent(`Bible Highlight: ${SHARE_URL}`)}`;
+  elements.shareQr.src = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(SHARE_URL)}`;
   elements.shareStatus.textContent = "";
   elements.shareStatus.classList.remove("error");
   elements.shareDialog.showModal();
@@ -1487,9 +2692,13 @@ elements.speechVolume.addEventListener("input", event => {
   elements.speechVolumeValue.value = `${Math.round(volume * 100)}%`;
   localStorage.setItem("bibleSpeechVolume", String(volume));
 });
+elements.speechVolume.addEventListener("change", event => {
+  recordFamilyActivity("setting", null, "Speech volume", `${Math.round(Number(event.target.value) * 100)}%`);
+});
 elements.quietMode.addEventListener("change", event => {
   state.quietMode = event.target.checked;
   localStorage.setItem("bibleQuietMode", String(state.quietMode));
+  recordFamilyActivity("setting", null, "Quiet mode", state.quietMode ? "On" : "Off");
   if (state.quietMode && "speechSynthesis" in window && speechSynthesis.speaking) {
     stopSpeech(false);
   }
@@ -1499,10 +2708,12 @@ elements.quietMode.addEventListener("change", event => {
 });
 elements.sleepTimer.addEventListener("change", event => {
   localStorage.setItem("bibleSleepTimer", event.target.value);
+  recordFamilyActivity("setting", null, "Sleep timer", event.target.selectedOptions[0].textContent);
 });
 elements.bedtimeMode.addEventListener("change", event => {
   state.bedtimeMode = event.target.checked;
   localStorage.setItem("bibleBedtimeMode", String(state.bedtimeMode));
+  recordFamilyActivity("setting", null, "Bedtime mode", state.bedtimeMode ? "On" : "Off");
   document.body.classList.toggle("bedtime-mode", state.bedtimeMode);
   setReadingStatus(state.bedtimeMode
     ? "Bedtime mode is on: the screen is dimmed and narration is slower."
@@ -1510,20 +2721,39 @@ elements.bedtimeMode.addEventListener("change", event => {
 });
 elements.darkMode.addEventListener("change", event => {
   applyDarkMode(event.target.checked);
+  recordFamilyActivity("setting", null, "Dark mode", event.target.checked ? "On" : "Off");
   setReadingStatus(event.target.checked ? "Dark mode is on." : "Dark mode is off.");
 });
 elements.themeButton.addEventListener("click", () => {
+  if (state.kidsMode) {
+    requestParentPin(() => {
+      applyDarkMode(!state.darkMode);
+      recordFamilyActivity("setting", null, "Dark mode", state.darkMode ? "On" : "Off");
+      setReadingStatus(state.darkMode ? "Dark mode is on." : "Dark mode is off.");
+    }, "verify");
+    return;
+  }
   applyDarkMode(!state.darkMode);
+  recordFamilyActivity("setting", null, "Dark mode", state.darkMode ? "On" : "Off");
   setReadingStatus(state.darkMode ? "Dark mode is on." : "Dark mode is off.");
 });
 elements.kidsMode.addEventListener("change", event => {
-  state.kidsMode = event.target.checked;
-  localStorage.setItem("bibleKidsMode", String(state.kidsMode));
-  document.body.classList.toggle("kids-mode", state.kidsMode);
-  elements.speechControls.open = state.kidsMode || !compactSpeechControls.matches;
-  setReadingStatus(state.kidsMode
-    ? "Kids Mode is on. Tap any verse to hear it read aloud."
-    : "Kids Mode is off.");
+  if (event.target.checked) {
+    let hasParentPin = false;
+    try {
+      hasParentPin = Boolean(getParentPinRecord());
+    } catch (error) {
+      event.target.checked = false;
+      setReadingStatus(error.message, true);
+      return;
+    }
+    if (!hasParentPin) {
+      event.target.checked = false;
+      requestParentPin(() => applyKidsMode(true), "setup");
+      return;
+    }
+  }
+  applyKidsMode(event.target.checked);
 });
 elements.kidsPractice.addEventListener("change", event => {
   if (event.target.checked) {
@@ -1536,6 +2766,7 @@ elements.kidsPractice.addEventListener("change", event => {
 });
 elements.backgroundTheme.addEventListener("change", event => {
   applyBackgroundTheme(event.target.value);
+  recordFamilyActivity("setting", null, "Background style", event.target.selectedOptions[0].textContent);
   const labels = {
     plain: "Plain paper",
     auto: "the scene for this chapter",
@@ -1595,6 +2826,10 @@ if (compactSpeechControls.matches) {
 loadReadingSettings();
 elements.speechVoice.addEventListener("change", event => {
   localStorage.setItem("bibleSpeechVoice", event.target.value);
+  recordFamilyActivity("setting", null, "Narration voice", event.target.selectedOptions[0].textContent);
+});
+elements.speechSpeed.addEventListener("change", event => {
+  recordFamilyActivity("setting", null, "Narration speed", `${event.target.value}×`);
 });
 elements.playSelection.addEventListener("click", speakSelection);
 elements.playVerse.addEventListener("click", speakVerse);
@@ -1638,4 +2873,5 @@ loadBible().catch(error => {
 });
 initializeOwnerFeatures();
 initializeReadingReminder();
-initializeVisitCounter();
+initializeAnnouncementNotifications();
+if (activeFamilyChildId) loadFamilyChildDevice();

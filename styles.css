@@ -177,19 +177,6 @@ body.bedtime-mode .book-item.active {
   margin: -8px 0 24px;
 }
 .share-action { margin: -12px 0 24px; text-align: center; }
-.visitor-counter {
-  display: flex;
-  justify-content: center;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: -12px 0 20px;
-  color: var(--muted);
-  font: 13px Arial, sans-serif;
-  text-align: center;
-}
-.visitor-counter strong { color: var(--accent); font-size: 18px; }
-.visitor-counter-status { flex-basis: 100%; font-size: 11px; }
 .study-actions button,
 .share-action button,
 .editor-actions button,
@@ -376,8 +363,14 @@ dialog {
 .notes-dialog,
 .prayer-dialog { width: min(560px, calc(100vw - 24px)); }
 .settings-box { padding: 12px 16px 18px; }
+.parent-pin-form { margin: 14px 4px 0; }
+.parent-pin-form [hidden] { display: none; }
+.parent-pin-form .primary-action { width: 100%; }
+.parent-pin-control { margin: 0 4px 12px; }
+.parent-pin-control .settings-help { margin: 8px 0; }
 .account-box { max-height: 80vh; overflow-y: auto; padding: 12px 16px 18px; }
 .owner-box { max-height: 80vh; overflow-y: auto; padding: 12px 16px 18px; }
+.family-box { max-height: 85vh; overflow-y: auto; padding: 12px 16px 18px; }
 .share-box { padding: 12px 16px 18px; }
 .notes-box,
 .prayer-box { padding: 12px 16px 18px; }
@@ -442,6 +435,13 @@ dialog {
   padding: 0 8px;
 }
 .reminder-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 16px; }
+.announcement-toggle[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+}
+.announcement-toggle[aria-pressed="true"]:hover { opacity: 0.9; }
+.announcement-toggle:disabled { cursor: wait; opacity: 0.65; }
 .reminder-settings .settings-help { margin: 8px 0; }
 .reminder-settings .settings-help:last-child { margin-bottom: 0; }
 .editor-label {
@@ -549,7 +549,8 @@ dialog {
   font: 13px Arial, sans-serif;
 }
 .account-field input,
-.account-field textarea {
+.account-field textarea,
+.account-field select {
   display: block;
   width: 100%;
   min-height: 42px;
@@ -603,21 +604,83 @@ dialog {
 .owner-login { margin: 14px 0 8px; }
 .owner-login .settings-help { margin: 0 4px 12px; }
 .owner-login .settings-help strong { color: var(--accent); overflow-wrap: anywhere; }
-.owner-workspace[hidden] { display: none; }
-.owner-presence {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin: 16px 4px;
-  padding: 14px;
+.family-child-form { margin: 14px 4px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.family-device-setup { margin: 12px 4px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.family-device-setup h3 { margin: 0 0 8px; color: var(--accent); font-size: 16px; }
+.family-device-code {
+  min-height: 40px;
+  margin: 8px 4px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 5px;
   background: var(--surface);
-  font-family: Arial, sans-serif;
+  color: var(--accent);
+  cursor: pointer;
+  padding: 6px 10px;
+  font: 13px Arial, sans-serif;
 }
-.owner-presence strong { color: var(--accent); font-size: 24px; }
-.owner-presence span { color: var(--muted); font-size: 13px; }
+.family-device-code:disabled { cursor: wait; opacity: 0.65; }
+.family-child-form input,
+.family-child-actions input[type="time"] {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--ink);
+  padding: 0 8px;
+}
+.family-child-form .primary-action { width: 100%; }
+.family-parent-alerts { width: calc(100% - 8px); margin: 0 4px 14px; }
+.family-child-card {
+  margin: 12px 4px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.family-child-card h3 { margin: 0 0 8px; color: var(--accent); font-size: 17px; }
+.family-child-card h4 { margin: 14px 0 6px; font-size: 14px; }
+.family-child-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.family-child-actions button {
+  min-height: 40px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--accent);
+  cursor: pointer;
+  padding: 6px 8px;
+  font: 13px Arial, sans-serif;
+}
+.family-child-actions .primary-action { font-weight: 700; }
+.family-child-actions button:disabled { cursor: default; opacity: 0.65; }
+.family-child-actions .family-child-remove { color: #9a5555; }
+.family-activity-list {
+  max-height: 220px;
+  margin: 0;
+  padding: 0 0 0 20px;
+  overflow-y: auto;
+  color: var(--muted);
+  font: 12px/1.5 Arial, sans-serif;
+}
+.family-activity-list li { padding: 4px 0; overflow-wrap: anywhere; }
+.owner-workspace[hidden] { display: none; }
 .owner-update-form { margin: 14px 4px; }
+.owner-announcement-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.owner-announcement-heading h3 { margin: 18px 4px 8px; }
+.owner-refresh-button {
+  min-height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--accent);
+  cursor: pointer;
+  padding: 4px 8px;
+  font: 12px Arial, sans-serif;
+}
 .owner-box textarea {
   display: block;
   width: 100%;
@@ -642,6 +705,7 @@ dialog {
 .owner-update-item .update-content { min-width: 0; }
 .owner-update-item p,
 .public-update p { margin: 5px 0; color: var(--muted); font: 14px/1.5 Arial, sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
+.owner-update-item .announcement-click-count { font-size: 12px; }
 .owner-update-item time,
 .public-update time { color: var(--muted); font: 11px Arial, sans-serif; }
 .owner-update-delete {
@@ -705,6 +769,22 @@ dialog {
 .public-update h3 { margin: 0; color: var(--accent); font-size: 16px; }
 .updates-empty { color: var(--muted); font: 14px/1.5 Arial, sans-serif; }
 body.kids-mode .study-actions { display: none; }
+body.kids-mode {
+  color-scheme: light;
+  --ink: #20264d;
+  --muted: #4a5272;
+  --paper: #fff7cf;
+  --surface: #ffffff;
+  --surface-hover: #f0eaff;
+  --accent: #5b38ad;
+  --line: #d7c8ff;
+  --highlight: #ffe477;
+}
+body.kids-mode::before,
+body.dark-mode.kids-mode::before,
+body.bedtime-mode.kids-mode::before { display: none; }
+body.kids-mode .topbar { background: rgba(255, 247, 207, 0.97); }
+body.kids-mode .chapter-title { color: var(--accent); }
 body.dark-mode .search-header input,
 body.bedtime-mode .search-header input,
 body.dark-mode .speed-control select,
@@ -724,7 +804,9 @@ body.bedtime-mode .prayer-reference input,
 body.dark-mode .account-field input,
 body.bedtime-mode .account-field input,
 body.dark-mode .account-field textarea,
-body.bedtime-mode .account-field textarea {
+body.bedtime-mode .account-field textarea,
+body.dark-mode .account-field select,
+body.bedtime-mode .account-field select {
   background: var(--surface);
   color: var(--ink);
 }
@@ -739,7 +821,12 @@ body.bedtime-mode .primary-action {
 }
 body.kids-mode .kids-hint {
   display: block;
-  margin: -12px 0 24px;
+  width: fit-content;
+  margin: -12px auto 24px;
+  padding: 8px 16px;
+  border: 1px solid #d5c1ff;
+  border-radius: 999px;
+  background: #eee7ff;
   color: var(--accent);
   font-family: Arial, sans-serif;
   font-size: 16px;
@@ -748,13 +835,27 @@ body.kids-mode .kids-hint {
 }
 body.kids-mode .verse {
   grid-template-columns: 48px minmax(0, 1fr);
-  padding: 10px 8px;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  border: 2px solid #d7c8ff;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(48, 36, 90, 0.08);
   font-size: clamp(22px, 3vw, 28px);
   line-height: 1.65;
 }
+body.kids-mode .verse:nth-child(3n + 2) { border-color: #ffd47c; }
+body.kids-mode .verse:nth-child(3n) { border-color: #a9ddd5; }
 body.kids-mode .verse-number {
-  font-size: 16px;
-  line-height: 2.7;
+  width: 34px;
+  height: 34px;
+  margin-top: 3px;
+  border-radius: 50%;
+  background: #704bd0;
+  color: #fff;
+  font-size: 15px;
+  line-height: 34px;
+  text-align: center;
 }
 body.kids-mode .chapter-nav { height: 60px; }
 body.kids-mode .chapter-nav button,
@@ -763,6 +864,7 @@ body.kids-mode .icon-button { min-height: 48px; }
 body.kids-mode #bookmarkButton,
 body.kids-mode #bookmarksButton,
 body.kids-mode #searchButton,
+body.kids-mode #themeButton,
 body.kids-mode #playSelection,
 body.kids-mode #playVerse,
 body.kids-mode #playChapter,

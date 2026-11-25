@@ -3,8 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <link rel="canonical" href="https://v949265289-cmyk.github.io/bible-highlite/">
+  <meta property="og:title" content="Bible Highlight">
+  <meta property="og:url" content="https://v949265289-cmyk.github.io/bible-highlite/">
+  <meta property="og:type" content="website">
   <title>Bible Highlight</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=20261125j">
 </head>
 <body>
   <header class="topbar">
@@ -43,16 +50,11 @@
       <button id="openNotes" type="button">📝 My notes</button>
       <button id="openPrayerList" type="button">🙏 Prayer list</button>
     </div>
-    <div class="visitor-counter" aria-live="polite">
-      <span>All-time visits</span>
-      <strong id="siteVisitCount">—</strong>
-      <span id="siteVisitStatus" class="visitor-counter-status" role="status">Counter setup required</span>
-    </div>
     <div class="share-action">
       <button id="shareButton" type="button">Share this app</button>
     </div>
     <section id="updatesSection" class="updates-section" hidden aria-labelledby="updatesHeading">
-      <h2 id="updatesHeading">Latest updates</h2>
+      <h2 id="updatesHeading">Announcements</h2>
       <p id="updatesStatus" class="settings-help" role="status"></p>
       <div id="publicUpdatesList" class="updates-list"></div>
     </section>
@@ -162,8 +164,12 @@
       </label>
       <label class="setting-toggle">
         <input id="kidsMode" type="checkbox">
-        <span>Kids Mode (tap a verse to hear it)</span>
+        <span>Kids Mode (bright theme; tap a verse to hear it)</span>
       </label>
+      <div id="parentPinControl" class="parent-pin-control" hidden>
+        <button id="changeParentPin" class="primary-action" type="button">Change parent PIN</button>
+        <p class="settings-help">Your PIN is saved on this device. If you forget it, clearing this site's browser data also clears local app data.</p>
+      </div>
       <label class="setting-toggle">
         <input id="kidsPractice" type="checkbox">
         <span>Kids Practice (read this chapter; stop within 50 minutes)</span>
@@ -179,6 +185,14 @@
         <p id="readingReminderStatus" class="settings-help" role="status" aria-live="polite">Checking reminder setup…</p>
         <p class="settings-help">Your browser will show a notification even when this site is closed. Notification sound depends on your device and browser settings.</p>
       </section>
+      <section class="reminder-settings" aria-labelledby="announcementNotificationsHeading">
+        <h3 id="announcementNotificationsHeading">Announcement notifications</h3>
+        <div class="reminder-actions">
+          <button id="announcementNotificationsToggle" class="primary-action announcement-toggle" type="button" aria-pressed="false">Turn on announcements</button>
+        </div>
+        <p id="announcementNotificationsStatus" class="settings-help" role="status" aria-live="polite">Checking notification setup…</p>
+        <p class="settings-help">On iPhone, use iOS 16.4 or newer and add this site to your Home Screen from Safari. Samsung support depends on browser and Android version. Notifications require permission on each device.</p>
+      </section>
       <label class="setting-row" for="backgroundTheme">
         <span>Background style</span>
         <select id="backgroundTheme" aria-label="Background style">
@@ -193,26 +207,45 @@
     </div>
   </dialog>
 
+  <dialog id="parentPinDialog" class="settings-dialog parent-pin-dialog">
+    <div class="settings-box">
+      <div class="settings-header">
+        <h2 id="parentPinHeading">Parent PIN</h2>
+        <button id="cancelParentPin" class="icon-button" type="button" aria-label="Cancel parent PIN">×</button>
+      </div>
+      <p id="parentPinDescription" class="settings-help"></p>
+      <form id="parentPinForm" class="parent-pin-form">
+        <label class="account-field" for="parentPinInput">
+          Parent PIN (4–8 digits)
+          <input id="parentPinInput" type="password" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" autocomplete="current-password" required>
+        </label>
+        <label id="parentPinConfirmField" class="account-field" for="parentPinConfirmInput" hidden>
+          Confirm parent PIN
+          <input id="parentPinConfirmInput" type="password" inputmode="numeric" pattern="[0-9]{4,8}" minlength="4" maxlength="8" autocomplete="new-password">
+        </label>
+        <p id="parentPinStatus" class="account-setup-note" role="status" aria-live="polite"></p>
+        <button id="parentPinSubmit" class="primary-action" type="submit">Continue</button>
+      </form>
+    </div>
+  </dialog>
+
   <dialog id="accountDialog" class="account-dialog">
     <div class="account-box">
       <div class="settings-header">
         <h2>Your profile or guest mode</h2>
         <button id="closeAccount" class="icon-button" type="button" aria-label="Close account options">×</button>
       </div>
-      <p class="settings-help">Add a name and email for this device, or continue without them. There is no password or sign-in.</p>
+      <p class="settings-help">Add a name for this device, or continue without it. There is no password or sign-in.</p>
       <form id="profileForm" class="account-form">
         <label class="account-field" for="profileName">
           Name
           <input id="profileName" type="text" maxlength="80" autocomplete="name" placeholder="Your name" required>
         </label>
-        <label class="account-field" for="accountEmail">
-          Email
-          <input id="accountEmail" type="email" maxlength="254" autocomplete="email" placeholder="you@example.com" required>
-        </label>
-        <button class="primary-action" type="submit">Save name and email on this device</button>
+        <button class="primary-action" type="submit">Save name on this device</button>
       </form>
-      <p class="account-setup-note">This local profile is not verified. Your name and email are saved only in this browser; they are not sent or synced.</p>
+      <p class="account-setup-note">This local profile is not verified. Your name is saved only in this browser; it is not sent or synced.</p>
       <button id="continueAsGuest" class="primary-action" type="button">Continue as guest</button>
+      <button id="openFamilyDashboard" class="primary-action owner-access-button" type="button">Parent dashboard</button>
       <button id="ownerAccessButton" class="primary-action owner-access-button" type="button">Owner panel</button>
     </div>
   </dialog>
@@ -224,17 +257,13 @@
         <button id="closeOwnerDialog" class="icon-button" type="button" aria-label="Close owner panel">×</button>
       </div>
       <form id="ownerLoginForm" class="owner-login">
-        <p class="settings-help">Sign in with the owner's Google account.</p>
+        <p id="ownerLoginHint" class="settings-help">Sign in with the owner's Google account.</p>
         <button id="ownerGoogleSignIn" class="primary-action" type="submit">Sign in with Google</button>
       </form>
       <p id="ownerStatus" class="account-setup-note" role="status" aria-live="polite"></p>
       <section id="ownerWorkspace" class="owner-workspace" hidden aria-label="Owner tools">
-        <div class="owner-presence">
-          <strong id="activeVisitorCount">—</strong>
-          <span>visitors online right now</span>
-        </div>
         <section class="event-panel" aria-labelledby="eventPanelHeading">
-          <h3 id="eventPanelHeading">My event</h3>
+          <h3 id="eventPanelHeading">Private event reminder</h3>
           <label class="account-field" for="eventTitle">
             Event name
             <input id="eventTitle" type="text" maxlength="120" placeholder="Church service, Bible study…">
@@ -253,23 +282,83 @@
             Details
             <textarea id="eventDetails" maxlength="1000" rows="3" placeholder="Add location or notes"></textarea>
           </label>
+          <label class="account-field" for="eventLeadTime">
+            Remind me
+            <select id="eventLeadTime">
+              <option value="0">At the event time</option>
+              <option value="5">5 minutes before</option>
+              <option value="15" selected>15 minutes before</option>
+              <option value="30">30 minutes before</option>
+              <option value="60">1 hour before</option>
+              <option value="120">2 hours before</option>
+              <option value="1440">1 day before</option>
+              <option value="10080">1 week before</option>
+            </select>
+          </label>
           <div class="event-actions">
-            <button id="saveOwnerEvent" class="primary-action" type="button">Save event</button>
-            <button id="clearEvent" class="event-clear-button" type="button">Clear event</button>
+            <button id="saveOwnerEvent" class="primary-action" type="button">Save reminder</button>
+            <button id="clearEvent" class="event-clear-button" type="button">Clear reminder</button>
           </div>
         </section>
         <form id="updateForm" class="owner-update-form">
-          <label class="account-field" for="updateTitle">Update title
+          <label class="account-field" for="updateTitle">Announcement title
             <input id="updateTitle" type="text" maxlength="120" required>
           </label>
-          <label class="account-field" for="updateBody">Update details
+          <label class="account-field" for="updateBody">Announcement details
             <textarea id="updateBody" maxlength="3000" rows="4" required></textarea>
           </label>
-          <button id="publishUpdate" class="primary-action" type="submit">Publish update</button>
+          <button id="publishUpdate" class="primary-action" type="submit">Publish announcement</button>
         </form>
-        <h3>Manage updates</h3>
+        <div class="owner-announcement-heading">
+          <h3>Manage announcements</h3>
+          <button id="refreshAnnouncementCounts" class="owner-refresh-button" type="button">Refresh counts</button>
+        </div>
         <div id="ownerUpdatesList" class="owner-updates-list"></div>
         <button id="ownerSignOut" class="owner-signout" type="button">Sign out</button>
+      </section>
+    </div>
+  </dialog>
+
+  <dialog id="familyDialog" class="owner-dialog">
+    <div class="owner-box family-box">
+      <div class="settings-header">
+        <h2>Parent dashboard</h2>
+        <button id="closeFamilyDashboard" class="icon-button" type="button" aria-label="Close parent dashboard">×</button>
+      </div>
+      <p class="settings-help">Sign in with a parent email address. We will email you a secure sign-in link; no password is needed.</p>
+      <form id="familyLoginForm" class="owner-login">
+        <label class="account-field" for="familyEmail">Parent email
+          <input id="familyEmail" type="email" autocomplete="email" maxlength="254" required>
+        </label>
+        <button id="sendFamilySignInLink" class="primary-action" type="submit">Email me a sign-in link</button>
+      </form>
+      <p id="familyStatus" class="account-setup-note" role="status" aria-live="polite"></p>
+      <section class="family-device-setup" aria-labelledby="familyDeviceHeading">
+        <h3 id="familyDeviceHeading">Child device setup</h3>
+        <p class="settings-help">On a child's device, enter the one-time code created from the parent's dashboard. The parent account stays on the parent's device.</p>
+        <form id="familyChildLinkForm" class="family-child-form">
+          <label class="account-field" for="familyChildLinkCode">One-time device code
+            <input id="familyChildLinkCode" type="text" minlength="12" maxlength="12" pattern="[0-9A-Fa-f]{12}" inputmode="text" autocomplete="off" spellcheck="false" required>
+          </label>
+          <button id="linkFamilyChildDevice" class="primary-action" type="submit">Link this device</button>
+        </form>
+        <p id="familyChildStatus" class="account-setup-note" role="status" aria-live="polite"></p>
+        <button id="enableFamilyChildReminder" class="primary-action family-parent-alerts" type="button" hidden>Enable reading reminder on this device</button>
+      </section>
+      <section id="familyWorkspace" hidden>
+        <p class="account-setup-note">A linked child device records app-reported completed narrated readings, approximate elapsed time, and app-setting changes for the parent to review. It does not store verse text, and it cannot prove that someone read or understood the passage. Explain this monitoring to children. Do not share the parent sign-in link; use a one-time child-device code instead.</p>
+        <form id="familyChildForm" class="family-child-form">
+          <label class="account-field" for="familyChildName">Child profile name
+            <input id="familyChildName" type="text" maxlength="80" required>
+          </label>
+          <label class="account-field" for="familyChildReminderTime">Daily reading reminder
+            <input id="familyChildReminderTime" type="time" value="19:00" max="22:59" required>
+          </label>
+          <button class="primary-action" type="submit">Add child profile</button>
+        </form>
+        <button id="enableFamilyParentAlerts" class="primary-action family-parent-alerts" type="button">Enable missed-reading alerts on this device</button>
+        <div id="familyChildrenList" class="family-children-list"></div>
+        <button id="familySignOut" class="owner-signout" type="button">Sign out of parent account</button>
       </section>
     </div>
   </dialog>
@@ -329,9 +418,9 @@
     <button id="nextChapter" type="button">Next →</button>
   </nav>
 
-  <script src="asv.js"></script>
-  <script src="site-config.js"></script>
-  <script src="supabase-config.js"></script>
-  <script src="app.js"></script>
+  <script src="asv.js?v=20261125j"></script>
+  <script src="site-config.js?v=20261125j"></script>
+  <script src="supabase-config.js?v=20261125j"></script>
+  <script src="app.js?v=20261125j"></script>
 </body>
 </html>
