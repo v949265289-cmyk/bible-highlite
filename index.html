@@ -11,7 +11,7 @@
   <meta property="og:url" content="https://v949265289-cmyk.github.io/bible-highlite/">
   <meta property="og:type" content="website">
   <title>Bible Highlight</title>
-  <link rel="stylesheet" href="styles.css?v=20261125j">
+  <link rel="stylesheet" href="styles.css?v=20261125k">
 </head>
 <body>
   <header class="topbar">
@@ -382,6 +382,11 @@
       <div id="verseLabelsList" class="verse-label-list" aria-labelledby="verseLabelsHeading"></div>
       <label class="editor-label" id="noteReference" for="noteText">Note for this verse</label>
       <textarea id="noteText" maxlength="4000" placeholder="Write a note about this verse"></textarea>
+      <div class="note-dictation-controls">
+        <button id="noteDictationButton" class="primary-action" type="button" aria-pressed="false">Start voice typing</button>
+        <p id="noteDictationStatus" class="account-setup-note" role="status" aria-live="polite"></p>
+        <p class="settings-help">Voice typing needs microphone access and may use your browser's speech service. Only the resulting text is saved with your note.</p>
+      </div>
       <div class="editor-actions">
         <button id="saveNote" type="button">Save note</button>
         <button id="deleteNote" type="button">Delete note</button>
@@ -421,6 +426,6 @@
   <script src="asv.js?v=20261125j"></script>
   <script src="site-config.js?v=20261125j"></script>
   <script src="supabase-config.js?v=20261125j"></script>
-  <script src="app.js?v=20261125j"></script>
+  <script src="app.js?v=20261125k"></script>
 </body>
 </html>

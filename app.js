@@ -53,6 +53,7 @@ let familyChildProfileName = "";
 let activeFamilyChildId = localStorage.getItem("bibleFamilyChildId") || "";
 let parentPinAction = null;
 let parentPinMode = "verify";
+let noteRecognition = null;
 
 const elements = {
   bookName: document.querySelector("#bookName"),
@@ -169,6 +170,8 @@ const elements = {
   verseLabelsList: document.querySelector("#verseLabelsList"),
   noteReference: document.querySelector("#noteReference"),
   noteText: document.querySelector("#noteText"),
+  noteDictationButton: document.querySelector("#noteDictationButton"),
+  noteDictationStatus: document.querySelector("#noteDictationStatus"),
   notesList: document.querySelector("#notesList"),
   deleteNote: document.querySelector("#deleteNote"),
   prayerDialog: document.querySelector("#prayerDialog"),
@@ -1959,12 +1962,122 @@ function openNotes() {
   const key = verseKey(state.bookIndex, state.chapterIndex, state.selectedVerseIndex);
   elements.verseLabelInput.value = "";
   elements.verseLabelStatus.textContent = "";
+  setNoteDictationStatus("");
   renderVerseLabels();
   elements.noteReference.textContent = `Note for ${currentReference()}`;
   elements.noteText.value = state.notes[key] || "";
   elements.deleteNote.disabled = !state.notes[key];
   renderNotesList();
   elements.notesDialog.showModal();
+}
+
+function setNoteDictationStatus(message, isError = false) {
+  elements.noteDictationStatus.textContent = message;
+  elements.noteDictationStatus.classList.toggle("error", isError);
+}
+
+function setNoteDictationActive(isActive) {
+  elements.noteDictationButton.textContent = isActive ? "Stop voice typing" : "Start voice typing";
+  elements.noteDictationButton.setAttribute("aria-pressed", String(isActive));
+}
+
+function stopNoteDictation() {
+  if (!noteRecognition) return;
+  const recognition = noteRecognition;
+  noteRecognition = null;
+  setNoteDictationActive(false);
+  setNoteDictationStatus("Voice typing stopped.");
+  try {
+    recognition.stop();
+  } catch (error) {
+    setNoteDictationStatus(`Could not stop voice typing: ${error.message}`, true);
+  }
+}
+
+function toggleNoteDictation() {
+  if (noteRecognition) {
+    stopNoteDictation();
+    return;
+  }
+
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) {
+    setNoteDictationStatus("Voice typing isn't supported in this browser. Try a browser with speech recognition support.", true);
+    return;
+  }
+
+  const recognition = new Recognition();
+  recognition.lang = navigator.language || "en-US";
+  recognition.continuous = true;
+  recognition.interimResults = true;
+  noteRecognition = recognition;
+  setNoteDictationActive(true);
+  setNoteDictationStatus("Starting microphone...");
+
+  recognition.onstart = () => {
+    if (noteRecognition === recognition) {
+      setNoteDictationStatus("Listening. Speak now, then press Stop voice typing.");
+    }
+  };
+  recognition.onresult = event => {
+    const finalTranscript = [];
+    let interimTranscript = "";
+    for (let index = event.resultIndex; index < event.results.length; index += 1) {
+      const result = event.results[index];
+      if (result.isFinal) finalTranscript.push(result[0].transcript);
+      else interimTranscript += result[0].transcript;
+    }
+
+    if (finalTranscript.length) {
+      const transcript = finalTranscript.join("");
+      const currentText = elements.noteText.value;
+      const separator = currentText && !/\s$/.test(currentText) ? " " : "";
+      const addition = `${separator}${transcript}`;
+      const remaining = elements.noteText.maxLength - currentText.length;
+      elements.noteText.value = currentText + addition.slice(0, Math.max(remaining, 0));
+      elements.noteText.setSelectionRange(elements.noteText.value.length, elements.noteText.value.length);
+      elements.noteText.dispatchEvent(new Event("input", { bubbles: true }));
+
+      if (addition.length > remaining) {
+        stopNoteDictation();
+        setNoteDictationStatus("The note reached its 4,000-character limit. Voice typing stopped.");
+        return;
+      }
+    }
+
+    if (noteRecognition === recognition) {
+      setNoteDictationStatus(interimTranscript
+        ? `Listening: ${interimTranscript}`
+        : "Listening. Speak now, then press Stop voice typing.");
+    }
+  };
+  recognition.onerror = event => {
+    if (noteRecognition !== recognition) return;
+    const messages = {
+      "not-allowed": "Microphone permission was denied. Allow microphone access in your browser settings.",
+      "service-not-allowed": "Speech recognition is blocked by this browser or device.",
+      "no-speech": "No speech was detected. Try speaking again.",
+      "audio-capture": "No microphone was found.",
+      network: "Speech recognition needs an internet connection in this browser."
+    };
+    noteRecognition = null;
+    setNoteDictationActive(false);
+    setNoteDictationStatus(messages[event.error] || `Voice typing failed: ${event.error}.`, true);
+  };
+  recognition.onend = () => {
+    if (noteRecognition !== recognition) return;
+    noteRecognition = null;
+    setNoteDictationActive(false);
+    setNoteDictationStatus("Voice typing stopped.");
+  };
+
+  try {
+    recognition.start();
+  } catch (error) {
+    noteRecognition = null;
+    setNoteDictationActive(false);
+    setNoteDictationStatus(`Could not start voice typing: ${error.message}`, true);
+  }
 }
 
 function renderVerseLabels() {
@@ -2778,6 +2891,8 @@ elements.backgroundTheme.addEventListener("change", event => {
 });
 document.querySelector("#openNotes").addEventListener("click", openNotes);
 document.querySelector("#closeNotes").addEventListener("click", () => elements.notesDialog.close());
+elements.notesDialog.addEventListener("close", stopNoteDictation);
+elements.noteDictationButton.addEventListener("click", toggleNoteDictation);
 elements.verseLabelForm.addEventListener("submit", addVerseLabel);
 document.querySelector("#saveNote").addEventListener("click", saveNote);
 elements.deleteNote.addEventListener("click", () => {

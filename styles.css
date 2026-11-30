@@ -473,6 +473,10 @@ dialog {
   font: 13px Arial, sans-serif;
 }
 .prayer-reference input { height: 42px; margin-top: 6px; }
+.note-dictation-controls { display: grid; gap: 4px; margin: 8px 0 12px; }
+.note-dictation-controls .settings-help,
+.note-dictation-controls .account-setup-note { margin: 0; }
+.note-dictation-controls .primary-action { justify-self: start; }
 .editor-actions { display: flex; justify-content: flex-end; gap: 8px; margin: 10px 0 16px; }
 .editor-actions button:disabled { opacity: 0.55; cursor: default; }
 .notes-box h3 { margin: 18px 4px 8px; font-size: 16px; }
