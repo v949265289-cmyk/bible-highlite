@@ -23,6 +23,7 @@ const state = {
   currentSpeechTimer: null,
   kidsPractice: false,
   kidsPracticeTimer: null,
+  readingCelebrationTimer: null,
   quietMode: false,
   bedtimeMode: false,
   darkMode: false,
@@ -78,6 +79,8 @@ const elements = {
   pauseSpeech: document.querySelector("#pauseSpeech"),
   stopSpeech: document.querySelector("#stopSpeech"),
   speechControls: document.querySelector(".speech-controls"),
+  readingCelebration: document.querySelector("#readingCelebration"),
+  readingCelebrationReference: document.querySelector("#readingCelebrationReference"),
   speechVoice: document.querySelector("#speechVoice"),
   speechSpeed: document.querySelector("#speechSpeed"),
   speechVolume: document.querySelector("#speechVolume"),
@@ -335,6 +338,18 @@ function currentReference(verseIndex = state.selectedVerseIndex) {
 function setReadingStatus(message, active = false) {
   elements.readingStatus.textContent = message;
   elements.readingStatus.classList.toggle("active", active);
+}
+
+function showReadingGoalCelebration(reference) {
+  window.clearTimeout(state.readingCelebrationTimer);
+  elements.readingCelebration.hidden = true;
+  void elements.readingCelebration.offsetWidth;
+  elements.readingCelebrationReference.textContent = `You finished ${reference}.`;
+  elements.readingCelebration.hidden = false;
+  state.readingCelebrationTimer = window.setTimeout(() => {
+    elements.readingCelebration.hidden = true;
+    state.readingCelebrationTimer = null;
+  }, 3600);
 }
 
 function createUtterance(text) {
@@ -1802,8 +1817,10 @@ function finishSpeechAt(index, chapterFinished = false) {
   updateBookmarkButton();
   updateReadingSceneBackground(index);
   if (state.kidsPractice && chapterFinished) {
+    const finishedChapter = `${state.books[state.bookIndex].name} ${state.chapterIndex + 1}`;
     stopKidsPractice();
     setReadingStatus(`Kids Practice finished reading this chapter at ${currentReference(index)}.`);
+    showReadingGoalCelebration(finishedChapter);
   } else {
     setReadingStatus(`${chapterFinished ? "Finished" : "Finished reading"} at ${currentReference(index)}`);
   }
