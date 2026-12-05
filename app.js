@@ -3000,6 +3000,42 @@ elements.bookmarksButton.addEventListener("click", () => {
 });
 elements.closeBookmarks.addEventListener("click", () => elements.bookmarksDialog.close());
 
+function initializeChristmasPet() {
+  const christmasPet = document.querySelector("#christmasPet");
+  const closeChristmasPet = document.querySelector("#closeChristmasPet");
+  const christmasSnow = document.querySelector("#christmasSnow");
+  if (!christmasPet || !closeChristmasPet) return;
+
+  if (christmasSnow && christmasSnow.childElementCount === 0) {
+    for (let index = 0; index < 34; index += 1) {
+      const flake = document.createElement("span");
+      flake.className = "christmas-snowflake";
+      flake.textContent = index % 3 === 0 ? "❄" : index % 3 === 1 ? "❅" : "❆";
+      flake.style.left = `${(index * 37) % 100}%`;
+      flake.style.fontSize = `${10 + (index % 8)}px`;
+      flake.style.animationDuration = `${7 + (index % 9)}s`;
+      flake.style.animationDelay = `${-(index % 14)}s`;
+      flake.style.setProperty("--snow-drift", `${-55 + (index % 111)}px`);
+      christmasSnow.appendChild(flake);
+    }
+  }
+
+  christmasPet.hidden = false;
+
+  closeChristmasPet.addEventListener("click", () => {
+    christmasPet.hidden = true;
+    if (christmasSnow) christmasSnow.hidden = true;
+  });
+
+  const popupInterval = 20 * 60 * 1000;
+  window.setInterval(() => {
+    christmasPet.hidden = false;
+    if (christmasSnow) christmasSnow.hidden = false;
+  }, popupInterval);
+}
+
+initializeChristmasPet();
+
 loadBible().catch(error => {
   elements.verses.innerHTML = `<p>${escapeHtml(error.message)}</p>`;
 });
