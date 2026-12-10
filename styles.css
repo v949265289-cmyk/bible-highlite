@@ -53,6 +53,16 @@ body.background-jesus::before {
   opacity: 0.38;
 }
 
+body.background-welcome::before {
+  background-image: url("welcome-bible-background.jpg?v=20261210-black-text");
+  opacity: 0.9;
+}
+
+body.background-new-year::before {
+  background-image: url("2027-celebration-background.jpg");
+  opacity: 0.9;
+}
+
 body.background-auto::before {
   background-image: url("biblical-life-background.svg");
   opacity: 0.3;
@@ -117,21 +127,244 @@ button, select, input { font: inherit; }
   font-size: 24px;
 }
 
-.top-right-christmas-present {
-  position: fixed;
-  top: calc(70px + env(safe-area-inset-top));
-  right: max(12px, env(safe-area-inset-right));
-  z-index: 19;
-  width: clamp(56px, 12vw, 88px);
-  height: auto;
-  pointer-events: none;
-  filter: drop-shadow(0 3px 6px rgba(80, 50, 0, .28));
-  animation: christmas-present-float 2.4s ease-in-out infinite alternate;
+.update-dashboard {
+  margin: 0 0 34px;
+  padding: clamp(20px, 4vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: 0 10px 28px rgba(24, 33, 43, .08);
 }
-
-@keyframes christmas-present-float {
-  from { transform: translateY(0) rotate(-4deg); }
-  to { transform: translateY(7px) rotate(4deg); }
+.update-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  align-items: center;
+  gap: clamp(16px, 3vw, 28px);
+}
+.update-dashboard-header { min-width: 0; }
+.update-kicker,
+.roadmap-milestone {
+  margin: 0 0 8px;
+  color: #9a6f00;
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+.update-dashboard-header h1 {
+  margin: 0;
+  color: var(--ink);
+  font-size: clamp(30px, 4vw, 40px);
+  line-height: 1.08;
+}
+.update-dashboard-header > p:last-child {
+  max-width: 540px;
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-family: Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.countdown-panel { min-width: 0; }
+.countdown-status {
+  margin: 0 0 8px;
+  color: var(--ink);
+  font-family: Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+.countdown-clock {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: clamp(4px, 1.2vw, 10px);
+  max-width: 440px;
+  margin: 0 auto;
+}
+.countdown-separator {
+  align-self: center;
+  padding-bottom: 16px;
+  color: var(--accent);
+  font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: clamp(22px, 4vw, 34px);
+  font-weight: 800;
+}
+.countdown-unit {
+  min-width: 0;
+  padding: clamp(10px, 2vw, 14px) 4px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--surface), var(--paper));
+  text-align: center;
+}
+.countdown-number {
+  display: block;
+  color: var(--accent);
+  font-family: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+  font-size: clamp(27px, 4.5vw, 40px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.countdown-unit-label {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-family: Arial, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.countdown-clock.is-arrived .countdown-unit {
+  border-color: rgba(184, 135, 5, .45);
+  background: linear-gradient(145deg, #fff6c7, #f7d774);
+}
+.countdown-clock.is-arrived .countdown-number { color: #684c00; }
+.update-timeline { max-width: 680px; margin: 18px auto 0; }
+.update-feature-progress { margin-top: 16px; }
+.update-timeline-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  color: var(--ink);
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+}
+.update-timeline-heading span:last-child {
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+#updateTimelineProgress,
+#updateFeatureProgress {
+  display: block;
+  width: 100%;
+  height: 10px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-hover);
+  accent-color: #b88705;
+}
+#updateTimelineProgress::-webkit-progress-bar,
+#updateFeatureProgress::-webkit-progress-bar {
+  border-radius: 999px;
+  background: var(--surface-hover);
+}
+#updateTimelineProgress::-webkit-progress-value,
+#updateFeatureProgress::-webkit-progress-value {
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b88705, #f7d774);
+}
+#updateTimelineProgress::-moz-progress-bar,
+#updateFeatureProgress::-moz-progress-bar {
+  border-radius: 999px;
+  background: linear-gradient(90deg, #b88705, #f7d774);
+}
+.update-timeline > p,
+.update-feature-progress > p {
+  margin: 7px 0 0;
+  color: var(--muted);
+  font-family: Arial, sans-serif;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.update-roadmap { margin-top: 28px; }
+.update-roadmap-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.update-roadmap-heading .update-kicker { margin-bottom: 4px; }
+.update-roadmap-heading h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: clamp(19px, 3vw, 24px);
+}
+.roadmap-note {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border-radius: 999px;
+  background: rgba(184, 135, 5, .12);
+  color: #795a00;
+  font-family: Arial, sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+}
+body.dark-mode .update-kicker,
+body.bedtime-mode .update-kicker,
+body.dark-mode .milestone-status.pending > span,
+body.bedtime-mode .milestone-status.pending > span { color: #f7d774; }
+body.dark-mode .roadmap-note,
+body.bedtime-mode .roadmap-note { color: #f7d774; }
+.roadmap-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.roadmap-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper);
+}
+.roadmap-card-icon { margin-bottom: 8px; font-size: 25px; line-height: 1; }
+.roadmap-card .roadmap-milestone { margin-bottom: 5px; font-size: 10px; }
+.roadmap-card h3 { margin: 0; color: var(--ink); font-size: 19px; }
+.roadmap-card > p:not(.roadmap-milestone) {
+  margin: 8px 0 16px;
+  color: var(--muted);
+  font-family: Arial, sans-serif;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.roadmap-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+}
+.milestone-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+}
+.milestone-status.pending > span { color: #9a6f00; font-size: 16px; }
+.roadmap-details-button {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--accent);
+  cursor: pointer;
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+}
+.roadmap-details-button:hover { background: var(--surface-hover); }
+.update-feature-dialog { width: min(520px, calc(100vw - 24px)); }
+.update-feature-dialog::backdrop { background: rgba(7, 15, 28, .62); }
+.update-feature-dialog #updateFeatureDescription {
+  color: var(--muted);
+  font-family: Arial, sans-serif;
+  line-height: 1.55;
+}
+.update-feature-dialog ul {
+  padding-left: 22px;
+  color: var(--ink);
+  font-family: Arial, sans-serif;
+  line-height: 1.65;
 }
 
 .location-button {
@@ -218,7 +451,79 @@ body.bedtime-mode .book-item.active {
   font-size: 20px;
   animation: reading-celebration-sparkle 900ms ease-in-out infinite alternate;
 }
-.christmas-pet {
+.new-year-welcome {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: #101b2c;
+  animation: new-year-welcome-enter 400ms ease-out both;
+}
+.new-year-welcome[hidden] { display: none; }
+.new-year-welcome img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 8px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .35);
+}
+.update-soon-popup {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: max(56px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(64px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: rgba(7, 15, 28, .9);
+}
+.update-soon-popup[hidden] { display: none; }
+.update-soon-popup img {
+  display: block;
+  width: min(1120px, 100%);
+  max-height: calc(100vh - 120px);
+  max-height: calc(100dvh - 120px);
+  object-fit: contain;
+  border-radius: 10px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .4);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.update-soon-popup-close {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid rgba(255, 255, 255, .75);
+  border-radius: 50%;
+  background: rgba(15, 27, 44, .8);
+  color: #fff;
+  font-size: 30px;
+  line-height: 1;
+  cursor: pointer;
+}
+.update-soon-popup-close:focus-visible {
+  outline: 3px solid #f7d774;
+  outline-offset: 3px;
+}
+.update-soon-popup-hint {
+  position: absolute;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  margin: 0;
+  color: #fff;
+  font-family: Arial, sans-serif;
+  font-size: 14px;
+  text-align: center;
+  text-shadow: 0 1px 4px #000;
+}
+.new-year-pet {
   position: fixed;
   right: max(18px, env(safe-area-inset-right));
   bottom: calc(82px + env(safe-area-inset-bottom));
@@ -227,91 +532,68 @@ body.bedtime-mode .book-item.active {
   height: 220px;
   border: 3px solid #fff;
   border-radius: 22px;
-  background: linear-gradient(145deg, #b91c1c 0%, #166534 100%);
-  box-shadow: 0 10px 30px rgba(100, 24, 24, 0.32);
+  background: linear-gradient(145deg, #17233a 0%, #315f72 100%);
+  box-shadow: 0 10px 30px rgba(23, 35, 58, 0.32);
   overflow: hidden;
   transform-origin: bottom right;
-  animation: christmas-pet-enter 700ms cubic-bezier(.2,.9,.25,1.2) both,
-             christmas-pet-bounce 2.2s ease-in-out 700ms infinite alternate;
+  animation: new-year-pet-enter 700ms cubic-bezier(.2,.9,.25,1.2) both,
+             new-year-pet-bounce 2.2s ease-in-out 700ms infinite alternate;
 }
-.christmas-pet[hidden] { display: none; }
-.christmas-gold-present {
+.new-year-pet[hidden] { display: none; }
+.new-year-ball {
   position: absolute;
   left: 50%;
   bottom: -12px;
   z-index: 2;
-  width: 178px;
-  height: 178px;
-  object-fit: contain;
+  display: grid;
+  place-items: center;
+  width: 156px;
+  height: 156px;
+  border: 8px solid #f7d774;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 28%, #fff9d6 0 8%, #f7c948 9% 36%, #d39e20 70%);
+  box-shadow: 0 12px 24px rgba(0, 0, 0, .28);
   transform: translateX(-50%);
-  animation: christmas-present-drop 4s cubic-bezier(.2,.75,.3,1) both;
+  animation: new-year-ball-drop 1.8s cubic-bezier(.2,.75,.3,1) both;
 }
-.christmas-santa-cat {
-  position: absolute;
-  left: 50%;
-  bottom: 72px;
-  z-index: 4;
-  width: 118px;
-  height: 118px;
-  object-fit: contain;
-  filter: drop-shadow(0 8px 8px rgba(70, 20, 20, .28));
-  transform-origin: center bottom;
-  animation: christmas-cat-arrive 4.8s cubic-bezier(.18,.78,.28,1) both;
+.new-year-ball span {
+  display: flex;
+  gap: 1px;
+  color: #17233a;
+  font-family: Arial, sans-serif;
+  font-size: 38px;
+  font-weight: 900;
+  letter-spacing: -2px;
+  text-shadow: 0 1px rgba(255, 255, 255, .55);
 }
-.christmas-snow {
+.new-year-ball span span {
+  animation: new-year-number-bounce 700ms ease-in-out infinite alternate;
+}
+.new-year-ball span span:nth-child(2) { animation-delay: 100ms; }
+.new-year-ball span span:nth-child(3) { animation-delay: 200ms; }
+.new-year-ball span span:nth-child(4) { animation-delay: 300ms; }
+.new-year-confetti {
   position: fixed;
   z-index: 24;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
 }
-.christmas-snow[hidden] { display: none; }
-.christmas-snowflake {
+.new-year-confetti[hidden] { display: none; }
+.new-year-confetti-piece {
   position: absolute;
   top: -30px;
-  color: #fff;
-  text-shadow: 0 0 4px rgba(40, 100, 160, .45);
-  animation-name: christmas-snow-fall;
+  border-radius: 2px;
+  animation-name: new-year-confetti-fall;
   animation-timing-function: linear;
   animation-iteration-count: infinite;
 }
-.christmas-snowflake:nth-child(3n) { color: #e8f7ff; }
-.christmas-snowflake:nth-child(5n) { color: #fffbd1; }
-.christmas-snowflake-1 { left: 18px; }
-.christmas-snowflake-2 { left: 82px; }
-.christmas-snowflake-3 { right: 18px; }
-@keyframes christmas-present-drop {
-  0% { transform: translate(-50%, -190px) scale(.78) rotate(-5deg); opacity: 0; }
-  18% { opacity: 1; }
-  72% { transform: translate(-50%, 8px) scale(1) rotate(2deg); }
-  84% { transform: translate(-50%, -4px) scale(.98) rotate(-1deg); }
-  100% { transform: translate(-50%, 0) scale(1) rotate(0); }
-}
-@keyframes christmas-cat-arrive {
-  0% { transform: translate(180px, -260px) scale(.55) rotate(12deg); opacity: 0; }
-  42% { opacity: 1; }
-  68% { transform: translate(-50%, -8px) scale(.92) rotate(-3deg); }
-  82% { transform: translate(-50%, 8px) scale(1.02) rotate(2deg); }
-  100% { transform: translate(-50%, 0) scale(1) rotate(0); }
-}
-@keyframes christmas-snow-fall {
+@keyframes new-year-confetti-fall {
   0% { transform: translate3d(0, -30px, 0) rotate(0deg); opacity: 0; }
   10% { opacity: 1; }
-  100% { transform: translate3d(var(--snow-drift), 110vh, 0) rotate(540deg); opacity: .8; }
+  100% { transform: translate3d(var(--confetti-drift), 110vh, 0) rotate(540deg); opacity: .8; }
 }
-.christmas-pet img {
-  display: block;
-}
-.christmas-pet img:not(.christmas-gold-present):not(.christmas-santa-cat) {
-  position: absolute;
-  inset: 24px 0 0;
-  width: 100%;
-  height: 148px;
-  object-fit: cover;
-  border-radius: 18px;
-  filter: saturate(1.08);
-}
-.christmas-pet-message {
+.new-year-pet-message {
   position: absolute;
   top: 7px;
   left: 50%;
@@ -320,14 +602,26 @@ body.bedtime-mode .book-item.active {
   padding: 4px 9px;
   border-radius: 999px;
   background: #fff;
-  color: #b91c1c;
+  color: #315f72;
   font-family: Arial, sans-serif;
   font-size: 13px;
   font-weight: 800;
   transform: translateX(-50%);
-  animation: christmas-message-glow 1.4s ease-in-out infinite alternate;
+  animation: new-year-message-glow 1.4s ease-in-out infinite alternate;
 }
-.christmas-pet-close {
+.new-year-pet-date {
+  position: absolute;
+  top: 34px;
+  left: 50%;
+  z-index: 3;
+  width: max-content;
+  color: #fff8c7;
+  font-family: Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  transform: translateX(-50%);
+}
+.new-year-pet-close {
   position: absolute;
   top: 4px;
   right: 5px;
@@ -337,38 +631,47 @@ body.bedtime-mode .book-item.active {
   border: 0;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.92);
-  color: #7f1d1d;
+  color: #17233a;
   cursor: pointer;
   font-size: 20px;
   line-height: 24px;
 }
-.christmas-snowflake {
+.new-year-stars {
   position: absolute;
-  z-index: 4;
-  color: #fff;
-  font-size: 16px;
-  pointer-events: none;
-  animation: christmas-snow 3.8s linear infinite;
+  top: 48px;
+  left: 0;
+  z-index: 3;
+  width: 100%;
+  color: #fff8c7;
+  font-size: 20px;
+  text-align: center;
 }
-.christmas-snowflake-1 { left: 18px; top: -18px; }
-.christmas-snowflake-2 { left: 82px; top: -18px; animation-delay: -1.2s; }
-.christmas-snowflake-3 { right: 18px; top: -18px; animation-delay: -2.4s; }
-@keyframes christmas-pet-enter {
+@keyframes new-year-pet-enter {
   from { opacity: 0; transform: translateY(30px) scale(.75) rotate(8deg); }
   to { opacity: 1; transform: translateY(0) scale(1) rotate(0); }
 }
-@keyframes christmas-pet-bounce {
+@keyframes new-year-pet-bounce {
   from { transform: translateY(0) rotate(-1deg); }
   to { transform: translateY(-8px) rotate(1.5deg); }
 }
-@keyframes christmas-message-glow {
+@keyframes new-year-message-glow {
   from { box-shadow: 0 0 0 rgba(255, 241, 168, 0); }
   to { box-shadow: 0 0 12px 3px rgba(255, 241, 168, .95); }
 }
-@keyframes christmas-snow {
-  0% { transform: translateY(-10px) rotate(0deg); opacity: 0; }
-  15% { opacity: 1; }
-  100% { transform: translateY(180px) rotate(250deg); opacity: 0.15; }
+@keyframes new-year-number-bounce {
+  from { transform: translateY(3px); }
+  to { transform: translateY(-7px); }
+}
+@keyframes new-year-welcome-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes new-year-ball-drop {
+  0% { transform: translate(-50%, -190px) scale(.78) rotate(-5deg); opacity: 0; }
+  18% { opacity: 1; }
+  72% { transform: translate(-50%, 8px) scale(1) rotate(2deg); }
+  84% { transform: translate(-50%, -4px) scale(.98) rotate(-1deg); }
+  100% { transform: translate(-50%, 0) scale(1) rotate(0); }
 }
 @keyframes reading-celebration-enter {
   from { opacity: 0; transform: translate(-50%, -14px) scale(0.9); }
@@ -386,13 +689,14 @@ body.bedtime-mode .book-item.active {
   .reading-celebration,
   .reading-celebration-emoji,
   .reading-celebration-sparkles,
-  .christmas-pet,
-  .christmas-gold-present,
-  .christmas-santa-cat,
-  .christmas-pet-message,
-  .christmas-snowflake,
-  .christmas-snow,
-  .top-right-christmas-present { animation: none; }
+  .new-year-welcome,
+  .new-year-pet,
+  .new-year-ball,
+  .new-year-pet-message,
+  .new-year-pet-date,
+  .new-year-ball span span,
+  .new-year-confetti-piece,
+  .new-year-confetti { animation: none; }
 }
 .study-actions {
   display: flex;
@@ -425,6 +729,13 @@ body.bedtime-mode .book-item.active {
   margin-bottom: 28px;
   font-size: clamp(28px, 6vw, 42px);
   font-weight: 700;
+  text-align: center;
+}
+.today-date {
+  display: block;
+  margin: -18px 0 28px;
+  color: var(--muted);
+  font: 14px/1.4 Arial, sans-serif;
   text-align: center;
 }
 
@@ -1256,6 +1567,14 @@ body.kids-mode .speed-control {
   .content {
     padding: 24px 16px calc(180px + env(safe-area-inset-bottom));
   }
+  .update-dashboard { padding: 18px 14px; }
+  .update-hero { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .update-dashboard-header { text-align: center; }
+  .update-dashboard-header > p:last-child { margin-right: auto; margin-left: auto; }
+  .countdown-clock { gap: 2px; }
+  .update-roadmap-heading { align-items: flex-start; }
+  .roadmap-grid { grid-template-columns: 1fr; }
+  .roadmap-card { padding: 16px; }
   .verse { grid-template-columns: 32px 1fr; }
   .chapter-nav {
     grid-template-columns: minmax(64px, 1fr) 150px minmax(64px, 1fr);

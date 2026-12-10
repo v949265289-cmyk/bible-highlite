@@ -11,7 +11,7 @@
   <meta property="og:url" content="https://v949265289-cmyk.github.io/bible-highlite/">
   <meta property="og:type" content="website">
   <title>Bible Highlight</title>
-  <link rel="stylesheet" href="styles.css?v=20261204e">
+  <link rel="stylesheet" href="styles.css?v=20261210h">
 </head>
 <body>
   <header class="topbar">
@@ -29,8 +29,6 @@
       <button id="settingsButton" class="icon-button" type="button" aria-label="Settings" title="Settings">⚙</button>
     </div>
   </header>
-  <img class="top-right-christmas-present" src="blueheart-spin-gold-present.gif" alt="Spinning golden Christmas present with a blue heart">
-
   <aside id="bookPanel" class="book-panel" aria-hidden="true">
     <div class="panel-heading">
       <h2>Books</h2>
@@ -45,7 +43,88 @@
   <div id="overlay" class="overlay"></div>
 
   <main class="content">
+    <section id="updateDashboard" class="update-dashboard" aria-labelledby="updateDashboardHeading">
+      <div class="update-hero">
+        <header class="update-dashboard-header">
+          <p class="update-kicker">2027 Major Update</p>
+          <h1 id="updateDashboardHeading">Deeper Discovery</h1>
+          <p>Unveiling new ways to connect your highlights and explore Scripture.</p>
+        </header>
+        <div class="countdown-panel">
+          <p id="countdownStatus" class="countdown-status" aria-live="polite">Time until the 2027 update</p>
+          <div id="newYearCountdown" class="countdown-clock" role="timer" aria-label="Countdown to January 1, 2027">
+            <div class="countdown-unit">
+              <span id="countdownDays" class="countdown-number">00</span>
+              <span class="countdown-unit-label">Days</span>
+            </div>
+            <span class="countdown-separator" aria-hidden="true">:</span>
+            <div class="countdown-unit">
+              <span id="countdownHours" class="countdown-number">00</span>
+              <span class="countdown-unit-label">Hours</span>
+            </div>
+            <span class="countdown-separator" aria-hidden="true">:</span>
+            <div class="countdown-unit">
+              <span id="countdownMinutes" class="countdown-number">00</span>
+              <span class="countdown-unit-label">Minutes</span>
+            </div>
+            <span class="countdown-separator" aria-hidden="true">:</span>
+            <div class="countdown-unit">
+              <span id="countdownSeconds" class="countdown-number">00</span>
+              <span class="countdown-unit-label">Seconds</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="update-timeline">
+        <div class="update-timeline-heading">
+          <span id="updateTimelineLabel">Countdown timeline · Dec 10, 2026 to Jan 1, 2027</span>
+          <span id="updateTimelinePercent">0%</span>
+        </div>
+        <progress id="updateTimelineProgress" max="100" value="0" aria-labelledby="updateTimelineLabel">0%</progress>
+        <p>Calendar time elapsed to launch; this is not feature-completion progress.</p>
+          <div class="update-feature-progress">
+            <div class="update-timeline-heading">
+              <span id="updateFeatureProgressLabel">2027 update progress</span>
+              <span id="updateFeatureProgressPercent">0%</span>
+            </div>
+            <progress id="updateFeatureProgress" max="100" value="0" aria-labelledby="updateFeatureProgressLabel">0%</progress>
+            <p id="updateFeatureProgressNote" role="status" aria-live="polite">Each new owner announcement adds 10 percentage points, up to 100%.</p>
+          </div>
+      </div>
+      <section id="updateRoadmap" class="update-roadmap" aria-labelledby="updateRoadmapHeading">
+        <div class="update-roadmap-heading">
+          <div>
+            <p class="update-kicker">What’s planned</p>
+            <h2 id="updateRoadmapHeading">Study tools for deeper discovery</h2>
+          </div>
+          <span class="roadmap-note">Planned for 2027</span>
+        </div>
+        <div class="roadmap-grid">
+          <article class="roadmap-card">
+            <div class="roadmap-card-icon" aria-hidden="true">🔎</div>
+            <p class="roadmap-milestone">Milestone 1</p>
+            <h3>Contextual Discovery</h3>
+            <p>Explore related passages, original-word references, and commentary from a highlight.</p>
+            <div class="roadmap-card-footer">
+              <span class="milestone-status pending"><span aria-hidden="true">◷</span> Pending</span>
+              <button class="roadmap-details-button" type="button" data-feature-details="contextual" aria-label="Show details for Contextual Discovery">Show details</button>
+            </div>
+          </article>
+          <article class="roadmap-card">
+            <div class="roadmap-card-icon" aria-hidden="true">🏷️</div>
+            <p class="roadmap-milestone">Milestone 2</p>
+            <h3>Thematic Indexing</h3>
+            <p>Bring highlights together into topical study lists such as faith, forgiveness, and prophecy.</p>
+            <div class="roadmap-card-footer">
+              <span class="milestone-status pending"><span aria-hidden="true">◷</span> Pending</span>
+              <button class="roadmap-details-button" type="button" data-feature-details="thematic" aria-label="Show details for Thematic Indexing">Show details</button>
+            </div>
+          </article>
+        </div>
+      </section>
+    </section>
     <div id="chapterTitle" class="chapter-title">Genesis 1</div>
+    <time id="todayDate" class="today-date" aria-label="Today's date"></time>
     <p id="kidsHint" class="kids-hint">Tap a verse to hear it read aloud.</p>
     <div class="study-actions">
       <button id="openNotes" type="button">📝 My notes</button>
@@ -73,6 +152,7 @@
     <summary>🔊 Read aloud</summary>
     <div class="speech-control-panel" aria-label="Text-to-speech controls">
       <span id="readingStatus" class="reading-status" role="status">Drag over the words to read, then choose Read selection.</span>
+      <p class="settings-help">Lock-screen controls depend on your phone and browser. Built-in speech may stop when the screen locks.</p>
       <button id="playSelection" type="button" title="Read the text you selected">▶ Read selection</button>
       <button id="playVerse" type="button" title="Read selected verse">▶ Verse</button>
       <button id="playChapter" type="button" title="Read from the selected verse to the end of the chapter">▶ From verse</button>
@@ -209,9 +289,19 @@
           <option value="space">Space</option>
           <option value="cross">Sunrise cross</option>
           <option value="jesus">Jesus illustration</option>
+          <option value="welcome">Welcome to the Bible Highlights</option>
+          <option value="new-year">Happy New Year 2027</option>
         </select>
       </label>
-      <p class="settings-help">The automatic scene uses setting words in the chapter or selected verse to choose an illustration. It is a visual suggestion, not an exact historical reconstruction.</p>
+      <p class="settings-help">The welcome wallpaper is shown before 2027. The 2027 celebration wallpaper replaces it when the countdown ends. You can choose another background here any time.</p>
+      <section id="newYearCountdownTestPanel" class="reminder-settings" aria-labelledby="newYearCountdownTestHeading" hidden>
+        <h3 id="newYearCountdownTestHeading">New Year countdown test</h3>
+        <div class="reminder-actions">
+          <button id="testNewYearCountdown" class="primary-action" type="button">Test countdown at zero</button>
+          <button id="resetNewYearCountdown" type="button">Reset to real countdown</button>
+        </div>
+        <p id="newYearCountdownTestStatus" class="settings-help" role="status" aria-live="polite">Test the 2027 background transition on this device.</p>
+      </section>
     </div>
   </dialog>
 
@@ -422,13 +512,34 @@
     </div>
   </dialog>
 
-  <aside id="christmasPet" class="christmas-pet" aria-label="Christmas pet" hidden>
-    <button id="closeChristmasPet" class="christmas-pet-close" type="button" aria-label="Close Christmas pet">×</button>
-    <div class="christmas-pet-message">Merry Christmas!</div>
-    <img class="christmas-gold-present" src="gold-present.gif" alt="Animated golden Christmas present">
-    <img class="christmas-santa-cat" src="santa-hat.png" alt="Cute cat wearing a Santa hat">
+  <div id="newYearWelcome" class="new-year-welcome" role="status" aria-live="polite" hidden>
+    <img src="2027-welcome.jpg" alt="Welcome to the Bible for 2027">
+  </div>
+  <div id="updateSoonPopup" class="update-soon-popup" role="dialog" aria-modal="true" aria-label="2027 update announcement" hidden>
+    <button id="closeUpdateSoonPopup" class="update-soon-popup-close" type="button" aria-label="Close 2027 update announcement">×</button>
+    <img id="updateSoonImage" src="2027-update-soon.jpg" alt="The 2027 update will come soon, as the Bible says">
+    <p class="update-soon-popup-hint">Double-tap the picture to dismiss</p>
+  </div>
+  <aside id="newYearPet" class="new-year-pet" aria-label="2027 New Year celebration" hidden>
+    <button id="closeNewYearPet" class="new-year-pet-close" type="button" aria-label="Close New Year celebration">×</button>
+    <div class="new-year-pet-message">Happy New Year!</div>
+    <div class="new-year-pet-date">January 1, 2027</div>
+    <div class="new-year-stars" aria-hidden="true">✦ &nbsp; ✦ &nbsp; ✦</div>
+    <div class="new-year-ball" aria-hidden="true"><span><span>2</span><span>0</span><span>2</span><span>7</span></span></div>
   </aside>
-  <div id="christmasSnow" class="christmas-snow" aria-hidden="true"></div>
+  <div id="newYearConfetti" class="new-year-confetti" aria-hidden="true" hidden></div>
+
+  <dialog id="updateFeatureDialog" class="settings-dialog update-feature-dialog" aria-labelledby="updateFeatureHeading">
+    <div class="settings-box">
+      <div class="settings-header">
+        <h2 id="updateFeatureHeading"></h2>
+        <button id="closeUpdateFeatureDialog" class="icon-button" type="button" aria-label="Close feature details">×</button>
+      </div>
+      <p id="updateFeatureDescription"></p>
+      <ul id="updateFeatureDetails"></ul>
+      <p class="settings-help">This is a planned 2027 feature and is not available yet.</p>
+    </div>
+  </dialog>
 
   <nav class="chapter-nav" aria-label="Chapter navigation">
     <button id="previousChapter" type="button">← Previous</button>
@@ -442,6 +553,6 @@
   <script src="asv.js?v=20261125j"></script>
   <script src="site-config.js?v=20261125j"></script>
   <script src="supabase-config.js?v=20261125j"></script>
-  <script src="app.js?v=20261204d"></script>
+  <script src="app.js?v=20261210h"></script>
 </body>
 </html>

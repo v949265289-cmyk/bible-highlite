@@ -32,6 +32,8 @@ const state = {
 };
 
 const OWNER_EMAIL = "v949265289@gmail.com";
+const UPDATE_PROGRESS_STARTED_AT = Date.parse("2026-12-10T23:38:10.000Z");
+const UPDATE_PROGRESS_PER_ANNOUNCEMENT = 10;
 const PARENT_PIN_STORAGE_KEY = "bibleParentPinV1";
 const PARENT_PIN_FAILURES_KEY = "bibleParentPinFailures";
 const PARENT_PIN_LOCK_KEY = "bibleParentPinLockUntil";
@@ -55,11 +57,15 @@ let activeFamilyChildId = localStorage.getItem("bibleFamilyChildId") || "";
 let parentPinAction = null;
 let parentPinMode = "verify";
 let noteRecognition = null;
+let ownerAuthenticated = false;
+let refreshNewYearCountdown = null;
+let resetNewYearCountdownTestState = null;
 
 const elements = {
   bookName: document.querySelector("#bookName"),
   chapterLabel: document.querySelector("#chapterLabel"),
   chapterTitle: document.querySelector("#chapterTitle"),
+  todayDate: document.querySelector("#todayDate"),
   verses: document.querySelector("#verses"),
   bookList: document.querySelector("#bookList"),
   bookPanel: document.querySelector("#bookPanel"),
@@ -135,6 +141,7 @@ const elements = {
   enableFamilyParentAlerts: document.querySelector("#enableFamilyParentAlerts"),
   familySignOut: document.querySelector("#familySignOut"),
   ownerAccessButton: document.querySelector("#ownerAccessButton"),
+  newYearCountdownTestPanel: document.querySelector("#newYearCountdownTestPanel"),
   ownerDialog: document.querySelector("#ownerDialog"),
   closeOwnerDialog: document.querySelector("#closeOwnerDialog"),
   ownerLoginForm: document.querySelector("#ownerLoginForm"),
@@ -191,12 +198,28 @@ const elements = {
 
 async function loadBible() {
   if (!Array.isArray(ASV_BIBLE)) throw new Error("Could not load the Bible text.");
+  updateTodayDate();
+  window.setInterval(updateTodayDate, 60_000);
   state.books = ASV_BIBLE;
   buildBookList();
   loadSavedLocation();
   buildBookList();
   renderChapter();
   renderBookmarks();
+}
+
+function updateTodayDate() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  elements.todayDate.dateTime = `${year}-${month}-${day}`;
+  elements.todayDate.textContent = new Intl.DateTimeFormat(undefined, {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric"
+  }).format(now);
 }
 
 function buildBookList() {
@@ -369,6 +392,37 @@ function createUtterance(text) {
   return utterance;
 }
 
+function updateSpeechMediaSession(playbackState, title) {
+  if (!("mediaSession" in navigator)) return;
+  const mediaSession = navigator.mediaSession;
+  if (title && "MediaMetadata" in window) {
+    mediaSession.metadata = new MediaMetadata({
+      title,
+      artist: "Bible Highlight",
+      album: "Bible reading"
+    });
+  } else if (playbackState === "none") {
+    mediaSession.metadata = null;
+  }
+  mediaSession.playbackState = playbackState;
+}
+
+function configureSpeechMediaSession() {
+  if (!("mediaSession" in navigator) || typeof navigator.mediaSession.setActionHandler !== "function") return;
+  const actions = [
+    ["play", resumeSpeech],
+    ["pause", pauseSpeech],
+    ["stop", stopSpeech]
+  ];
+  actions.forEach(([action, handler]) => {
+    try {
+      navigator.mediaSession.setActionHandler(action, handler);
+    } catch (error) {
+      if (error.name !== "NotSupportedError") throw error;
+    }
+  });
+}
+
 function loadReadingSettings() {
   const savedVolume = localStorage.getItem("bibleSpeechVolume");
   const volume = savedVolume === null ? 1 : Number(savedVolume);
@@ -407,7 +461,16 @@ function loadReadingSettings() {
   elements.kidsMode.checked = state.kidsMode;
   elements.kidsPractice.checked = false;
   elements.sleepTimer.value = localStorage.getItem("bibleSleepTimer") || "0";
-  applyBackgroundTheme(localStorage.getItem("bibleBackgroundTheme") || "plain");
+  const backgroundDefaultMigrationKey = "bibleWelcomeBackgroundDefaultMigrated";
+  const savedBackgroundTheme = localStorage.getItem("bibleBackgroundTheme");
+  let backgroundTheme = savedBackgroundTheme || "welcome";
+  if (localStorage.getItem(backgroundDefaultMigrationKey) !== "true") {
+    if (!savedBackgroundTheme || savedBackgroundTheme === "plain") {
+      backgroundTheme = "welcome";
+    }
+    localStorage.setItem(backgroundDefaultMigrationKey, "true");
+  }
+  applyBackgroundTheme(backgroundTheme);
   applyDarkMode(state.darkMode);
   document.body.classList.toggle("bedtime-mode", state.bedtimeMode);
   document.body.classList.toggle("kids-mode", state.kidsMode);
@@ -608,6 +671,39 @@ function renderUpdate(update, allowDelete = false, clickCount = 0) {
   return article;
 }
 
+function setUpdateProgressUnavailable(message) {
+  const progress = document.querySelector("#updateFeatureProgress");
+  const percent = document.querySelector("#updateFeatureProgressPercent");
+  const note = document.querySelector("#updateFeatureProgressNote");
+  if (!progress || !percent || !note) {
+    throw new Error("The 2027 update progress display is missing required elements.");
+  }
+  progress.removeAttribute("value");
+  percent.textContent = "—";
+  note.textContent = message;
+}
+
+function renderUpdateProgress(announcements) {
+  const progress = document.querySelector("#updateFeatureProgress");
+  const percent = document.querySelector("#updateFeatureProgressPercent");
+  const note = document.querySelector("#updateFeatureProgressNote");
+  if (!progress || !percent || !note) {
+    throw new Error("The 2027 update progress display is missing required elements.");
+  }
+  const newAnnouncements = announcements.filter(announcement => {
+    const createdAt = Date.parse(announcement.created_at);
+    if (!Number.isFinite(createdAt)) {
+      throw new Error("An announcement has an invalid creation date.");
+    }
+    return createdAt >= UPDATE_PROGRESS_STARTED_AT;
+  }).length;
+  const updatePercent = Math.min(100, newAnnouncements * UPDATE_PROGRESS_PER_ANNOUNCEMENT);
+  progress.value = updatePercent;
+  progress.textContent = `${updatePercent}%`;
+  percent.textContent = `${updatePercent}%`;
+  note.textContent = `Each new owner announcement since tracking began adds ${UPDATE_PROGRESS_PER_ANNOUNCEMENT} percentage points, up to 100%.`;
+}
+
 async function loadSiteUpdates(includeClickCounts = false) {
   elements.updatesSection.hidden = true;
   const { data, error } = await supabaseClient
@@ -626,11 +722,13 @@ async function loadSiteUpdates(includeClickCounts = false) {
       elements.updatesSection.hidden = true;
       elements.updatesStatus.textContent = "";
       elements.publicUpdatesList.replaceChildren();
+      setUpdateProgressUnavailable("Announcement-based progress is unavailable until Supabase announcements are configured.");
       if (includeClickCounts) {
         setOwnerStatus("Announcements are not set up in Supabase. In the Supabase SQL Editor, run supabase/setup.sql, then hard-refresh this page.", true);
       }
     } else {
       elements.updatesStatus.textContent = "Announcements are temporarily unavailable.";
+      setUpdateProgressUnavailable("2027 progress could not be loaded because announcements are temporarily unavailable.");
       if (includeClickCounts) {
         setOwnerStatus("Announcements could not be loaded.", true);
       }
@@ -638,6 +736,7 @@ async function loadSiteUpdates(includeClickCounts = false) {
     return;
   }
 
+  renderUpdateProgress(data);
   elements.updatesSection.hidden = false;
   elements.updatesStatus.textContent = data.length ? "" : "There are no announcements yet.";
   elements.publicUpdatesList.replaceChildren(...data.map(update => renderUpdate(update)));
@@ -694,6 +793,12 @@ async function updateOwnerSession(session) {
     user.email.toLowerCase() === OWNER_EMAIL &&
     user.email_confirmed_at
   );
+  ownerAuthenticated = isOwner;
+  elements.newYearCountdownTestPanel.hidden = !isOwner;
+  if (!isOwner && localStorage.getItem("newYearCountdownTestMode") === "true") {
+    if (resetNewYearCountdownTestState) resetNewYearCountdownTestState();
+  }
+  if (refreshNewYearCountdown) refreshNewYearCountdown();
   elements.ownerLoginForm.hidden = isOwner;
   elements.ownerWorkspace.hidden = !isOwner;
 
@@ -714,6 +819,8 @@ async function initializeOwnerFeatures() {
   elements.ownerLoginHint.textContent = `Sign in with ${OWNER_EMAIL}.`;
   const config = window.BIBLE_SUPABASE_CONFIG;
   if (!config || !config.url || !config.anonKey) {
+    if (resetNewYearCountdownTestState) resetNewYearCountdownTestState();
+    setUpdateProgressUnavailable("Announcement-based progress is unavailable until Supabase is configured.");
     setOwnerStatus("Set up Supabase to enable owner sign-in and announcements. See supabase/setup.md.");
     return;
   }
@@ -737,6 +844,8 @@ async function initializeOwnerFeatures() {
       }, 0);
     });
   } catch (error) {
+    if (resetNewYearCountdownTestState) resetNewYearCountdownTestState();
+    setUpdateProgressUnavailable("2027 progress could not be loaded because announcements are temporarily unavailable.");
     setOwnerStatus(`Owner tools could not connect: ${error.message}`, true);
   }
 }
@@ -1515,7 +1624,7 @@ function startKidsPractice() {
 }
 
 function applyBackgroundTheme(theme) {
-  const themes = ["plain", "auto", "space", "cross", "jesus"];
+  const themes = ["plain", "auto", "space", "cross", "jesus", "welcome", "new-year"];
   state.backgroundTheme = themes.includes(theme) ? theme : "plain";
   elements.backgroundTheme.value = state.backgroundTheme;
   document.body.classList.remove(
@@ -1523,6 +1632,8 @@ function applyBackgroundTheme(theme) {
     "background-space",
     "background-cross",
     "background-jesus",
+    "background-welcome",
+    "background-new-year",
     "reading-scene-sea",
     "reading-scene-desert",
     "reading-scene-mountains",
@@ -1651,6 +1762,7 @@ function speakVerse() {
   utterance.addEventListener("start", () => {
     state.currentSpeechStartedAt = Date.now();
     state.speechStartVerseIndex = verseIndex;
+    updateSpeechMediaSession("playing", `${currentReference(verseIndex)} — Read aloud`);
     setReadingStatus(`Reading ${currentReference(verseIndex)} — press Stop to stop`, true);
   });
   utterance.addEventListener("end", () => finishSpeechAt(verseIndex));
@@ -1682,6 +1794,7 @@ function speakChapter() {
     utterance.addEventListener("start", () => {
       if (!state.currentSpeechStartedAt) state.currentSpeechStartedAt = Date.now();
       state.currentSpeechVerse = index;
+      updateSpeechMediaSession("playing", `${currentReference(index)} — Read aloud`);
       setReadingStatus(`Reading ${currentReference(index)} — press Stop to stop`, true);
     });
     utterance.addEventListener("error", event => {
@@ -1750,6 +1863,7 @@ function speakSelection() {
   state.currentSpeechStartedAt = 0;
   utterance.addEventListener("start", () => {
     state.currentSpeechStartedAt = Date.now();
+    updateSpeechMediaSession("playing", `${reference || "Selected Bible passage"} — Read aloud`);
     setReadingStatus("Reading your selected text — press Stop to stop", true);
   });
   utterance.addEventListener("boundary", event => {
@@ -1770,6 +1884,7 @@ function speakSelection() {
     state.currentSpeechSelectionReference = "";
     state.currentSpeechMode = null;
     state.currentSpeechWord = "";
+    updateSpeechMediaSession("none");
     setReadingStatus("Finished reading the selected text.");
   });
   utterance.addEventListener("error", event => {
@@ -1777,6 +1892,7 @@ function speakSelection() {
       state.currentSpeechMode = null;
       state.currentSpeechStartedAt = 0;
       state.currentSpeechSelectionReference = "";
+      updateSpeechMediaSession("none");
       setReadingStatus("Speech could not be played. Try again.");
     }
   });
@@ -1809,6 +1925,7 @@ function finishSpeechAt(index, chapterFinished = false) {
     recordFamilyActivity("reading", reference, null, duration);
   }
   state.currentSpeechStartedAt = 0;
+  updateSpeechMediaSession("none");
   clearSleepTimer();
   state.selectedVerseIndex = index;
   state.currentSpeechVerse = null;
@@ -1840,6 +1957,7 @@ function stopSpeech(showStatus = true, preserveKidsPractice = false) {
   state.currentSpeechWord = "";
   state.currentSpeechStartedAt = 0;
   state.currentSpeechSelectionReference = "";
+  updateSpeechMediaSession("none");
   elements.pauseSpeech.textContent = "Ⅱ";
   elements.pauseSpeech.title = "Pause speech";
   if (!showStatus) return;
@@ -1853,6 +1971,34 @@ function stopSpeech(showStatus = true, preserveKidsPractice = false) {
     updateReadingSceneBackground(stoppedAt);
     setReadingStatus(`Stopped at ${currentReference(stoppedAt)}. Choose a word range and press Read selection.`);
   }
+}
+
+function resumeSpeech() {
+  if (!("speechSynthesis" in window) || !speechSynthesis.speaking || !speechSynthesis.paused) return;
+  speechSynthesis.resume();
+  elements.pauseSpeech.textContent = "Ⅱ";
+  elements.pauseSpeech.title = "Pause speech";
+  const message = state.currentSpeechMode === "selection"
+    ? state.currentSpeechWord
+      ? `Reading selected text — near “${state.currentSpeechWord}”`
+      : "Reading your selected text"
+    : `Reading ${currentReference(state.currentSpeechVerse)} — press Stop to stop`;
+  setReadingStatus(message, true);
+  updateSpeechMediaSession("playing");
+}
+
+function pauseSpeech() {
+  if (!("speechSynthesis" in window) || !speechSynthesis.speaking || speechSynthesis.paused) return;
+  speechSynthesis.pause();
+  elements.pauseSpeech.textContent = "▶";
+  elements.pauseSpeech.title = "Resume speech";
+  const message = state.currentSpeechMode === "selection"
+    ? state.currentSpeechWord
+      ? `Paused after “${state.currentSpeechWord}”`
+      : "Paused in selected text"
+    : `Paused at ${currentReference(state.currentSpeechVerse)}`;
+  setReadingStatus(message);
+  updateSpeechMediaSession("paused");
 }
 
 function saveBookmark() {
@@ -2902,7 +3048,9 @@ elements.backgroundTheme.addEventListener("change", event => {
     auto: "the scene for this chapter",
     space: "Space",
     cross: "Sunrise cross",
-    jesus: "Jesus illustration"
+    jesus: "Jesus illustration",
+    welcome: "Welcome to the Bible Highlights",
+    "new-year": "Happy New Year 2027"
   };
   setReadingStatus(`Background set to ${labels[state.backgroundTheme]}.`);
 });
@@ -2972,27 +3120,12 @@ elements.stopSpeech.addEventListener("click", () => {
 elements.pauseSpeech.addEventListener("click", () => {
   if (!("speechSynthesis" in window) || !speechSynthesis.speaking) return;
   if (speechSynthesis.paused) {
-    speechSynthesis.resume();
-    elements.pauseSpeech.textContent = "Ⅱ";
-    elements.pauseSpeech.title = "Pause speech";
-    const message = state.currentSpeechMode === "selection"
-      ? state.currentSpeechWord
-        ? `Reading selected text — near “${state.currentSpeechWord}”`
-        : "Reading your selected text"
-      : `Reading ${currentReference(state.currentSpeechVerse)} — press Stop to stop`;
-    setReadingStatus(message, true);
+    resumeSpeech();
   } else {
-    speechSynthesis.pause();
-    elements.pauseSpeech.textContent = "▶";
-    elements.pauseSpeech.title = "Resume speech";
-    const message = state.currentSpeechMode === "selection"
-      ? state.currentSpeechWord
-        ? `Paused after “${state.currentSpeechWord}”`
-        : "Paused in selected text"
-      : `Paused at ${currentReference(state.currentSpeechVerse)}`;
-    setReadingStatus(message);
+    pauseSpeech();
   }
 });
+configureSpeechMediaSession();
 elements.bookmarkButton.addEventListener("click", toggleBookmark);
 elements.bookmarksButton.addEventListener("click", () => {
   renderBookmarks();
@@ -3000,41 +3133,261 @@ elements.bookmarksButton.addEventListener("click", () => {
 });
 elements.closeBookmarks.addEventListener("click", () => elements.bookmarksDialog.close());
 
-function initializeChristmasPet() {
-  const christmasPet = document.querySelector("#christmasPet");
-  const closeChristmasPet = document.querySelector("#closeChristmasPet");
-  const christmasSnow = document.querySelector("#christmasSnow");
-  if (!christmasPet || !closeChristmasPet) return;
+function initializeNewYearPet() {
+  const newYearPet = document.querySelector("#newYearPet");
+  const closeNewYearPet = document.querySelector("#closeNewYearPet");
+  const newYearWelcome = document.querySelector("#newYearWelcome");
+  const newYearConfetti = document.querySelector("#newYearConfetti");
+  const newYearCountdown = document.querySelector("#newYearCountdown");
+  const countdownParts = {
+    days: document.querySelector("#countdownDays"),
+    hours: document.querySelector("#countdownHours"),
+    minutes: document.querySelector("#countdownMinutes"),
+    seconds: document.querySelector("#countdownSeconds")
+  };
+  const countdownStatus = document.querySelector("#countdownStatus");
+  const updateTimelineProgress = document.querySelector("#updateTimelineProgress");
+  const updateTimelinePercent = document.querySelector("#updateTimelinePercent");
+  if (!newYearPet || !closeNewYearPet) {
+    throw new Error("The 2027 celebration markup is missing required elements.");
+  }
 
-  if (christmasSnow && christmasSnow.childElementCount === 0) {
+  if (newYearConfetti && newYearConfetti.childElementCount === 0) {
     for (let index = 0; index < 34; index += 1) {
-      const flake = document.createElement("span");
-      flake.className = "christmas-snowflake";
-      flake.textContent = index % 3 === 0 ? "❄" : index % 3 === 1 ? "❅" : "❆";
-      flake.style.left = `${(index * 37) % 100}%`;
-      flake.style.fontSize = `${10 + (index % 8)}px`;
-      flake.style.animationDuration = `${7 + (index % 9)}s`;
-      flake.style.animationDelay = `${-(index % 14)}s`;
-      flake.style.setProperty("--snow-drift", `${-55 + (index % 111)}px`);
-      christmasSnow.appendChild(flake);
+      const piece = document.createElement("span");
+      piece.className = "new-year-confetti-piece";
+      piece.style.left = `${(index * 37) % 100}%`;
+      piece.style.width = `${6 + (index % 5)}px`;
+      piece.style.height = `${10 + (index % 8)}px`;
+      piece.style.background = ["#f7c948", "#6dd5ed", "#ef476f", "#06d6a0"][index % 4];
+      piece.style.animationDuration = `${5 + (index % 7)}s`;
+      piece.style.animationDelay = `${-(index % 12)}s`;
+      piece.style.setProperty("--confetti-drift", `${-70 + (index % 141)}px`);
+      newYearConfetti.appendChild(piece);
     }
   }
 
-  christmasPet.hidden = false;
+  if (newYearConfetti) newYearConfetti.hidden = true;
+  let celebrationTimer = null;
+  function startNewYearCelebration() {
+    celebrationTimer = null;
+    if (newYearWelcome) newYearWelcome.hidden = true;
+    newYearPet.hidden = false;
+    if (newYearConfetti) newYearConfetti.hidden = false;
+  }
 
-  closeChristmasPet.addEventListener("click", () => {
-    christmasPet.hidden = true;
-    if (christmasSnow) christmasSnow.hidden = true;
+  closeNewYearPet.addEventListener("click", () => {
+    newYearPet.hidden = true;
+    if (newYearConfetti) newYearConfetti.hidden = true;
   });
 
-  const popupInterval = 20 * 60 * 1000;
-  window.setInterval(() => {
-    christmasPet.hidden = false;
-    if (christmasSnow) christmasSnow.hidden = false;
-  }, popupInterval);
+  if (
+    newYearCountdown &&
+    Object.values(countdownParts).every(Boolean) &&
+    countdownStatus &&
+    updateTimelineProgress &&
+    updateTimelinePercent
+  ) {
+    const newYearStart = new Date(2027, 0, 1, 0, 0, 0);
+    const updateAnnouncedAt = new Date(2026, 11, 10, 0, 0, 0);
+    const countdownTestKey = "newYearCountdownTestMode";
+    const celebrationBackgroundKey = "newYear2027BackgroundApplied";
+
+    function updateNewYearCountdown() {
+      const now = new Date();
+      const countdownTestMode = ownerAuthenticated && localStorage.getItem(countdownTestKey) === "true";
+      const countdownComplete = countdownTestMode || now >= newYearStart;
+      const updateTimelineRatio = countdownComplete
+        ? 1
+        : Math.min(1, Math.max(0,
+          (now.getTime() - updateAnnouncedAt.getTime()) /
+          (newYearStart.getTime() - updateAnnouncedAt.getTime())
+        ));
+      const updateTimelineProgressPercent = updateTimelineRatio * 100;
+      updateTimelineProgress.value = updateTimelineProgressPercent;
+      updateTimelinePercent.textContent = `${Math.floor(updateTimelineProgressPercent)}%`;
+      updateTimelineProgress.textContent = `${Math.floor(updateTimelineProgressPercent)}%`;
+
+      if (countdownComplete) {
+        const justArrived = !newYearCountdown.classList.contains("is-arrived");
+        if (localStorage.getItem(celebrationBackgroundKey) !== "true") {
+          applyBackgroundTheme("new-year");
+          localStorage.setItem(celebrationBackgroundKey, "true");
+        }
+        countdownParts.days.textContent = "00";
+        countdownParts.hours.textContent = "00";
+        countdownParts.minutes.textContent = "00";
+        countdownParts.seconds.textContent = "00";
+        countdownStatus.textContent = countdownTestMode
+          ? "Test mode: countdown complete"
+          : "The 2027 update is here!";
+        newYearCountdown.setAttribute(
+          "aria-label",
+          countdownTestMode ? "Countdown test complete: zero" : "Happy New Year 2027"
+        );
+        newYearCountdown.classList.add("is-arrived");
+        if (justArrived) {
+          if (newYearWelcome) {
+            newYearWelcome.hidden = false;
+            celebrationTimer = window.setTimeout(startNewYearCelebration, 10_000);
+          } else {
+            startNewYearCelebration();
+          }
+        }
+        return;
+      }
+
+      const remaining = newYearStart.getTime() - now.getTime();
+      const totalSeconds = Math.max(0, Math.floor(remaining / 1000));
+      const days = Math.floor(totalSeconds / 86400);
+      const hours = Math.floor((totalSeconds % 86400) / 3600);
+      const minutes = Math.floor((totalSeconds % 3600) / 60);
+      const seconds = totalSeconds % 60;
+      countdownParts.days.textContent = String(days).padStart(2, "0");
+      countdownParts.hours.textContent = String(hours).padStart(2, "0");
+      countdownParts.minutes.textContent = String(minutes).padStart(2, "0");
+      countdownParts.seconds.textContent = String(seconds).padStart(2, "0");
+      countdownStatus.textContent = "Time until the 2027 update";
+      newYearCountdown.setAttribute(
+        "aria-label",
+        `Countdown to 2027: ${days} days, ${hours} hours, ${minutes} minutes, ${seconds} seconds`
+      );
+      newYearCountdown.classList.remove("is-arrived");
+    }
+
+    updateNewYearCountdown();
+    refreshNewYearCountdown = updateNewYearCountdown;
+    window.setInterval(updateNewYearCountdown, 1000);
+
+    const testCountdownButton = document.querySelector("#testNewYearCountdown");
+    const resetCountdownButton = document.querySelector("#resetNewYearCountdown");
+    const countdownTestStatus = document.querySelector("#newYearCountdownTestStatus");
+    if (testCountdownButton && resetCountdownButton && countdownTestStatus) {
+      testCountdownButton.addEventListener("click", () => {
+        if (!ownerAuthenticated) {
+          countdownTestStatus.textContent = "Sign in with the confirmed owner account to run this test.";
+          return;
+        }
+        localStorage.setItem(countdownTestKey, "true");
+        localStorage.removeItem(celebrationBackgroundKey);
+        updateNewYearCountdown();
+        countdownTestStatus.textContent = "Countdown is at zero and the 2027 wallpaper is showing.";
+      });
+      resetNewYearCountdownTestState = () => {
+        localStorage.removeItem(countdownTestKey);
+        localStorage.removeItem(celebrationBackgroundKey);
+        if (celebrationTimer !== null) {
+          window.clearTimeout(celebrationTimer);
+          celebrationTimer = null;
+        }
+        newYearWelcome.hidden = true;
+        newYearPet.hidden = true;
+        if (newYearConfetti) newYearConfetti.hidden = true;
+        applyBackgroundTheme("welcome");
+        updateNewYearCountdown();
+      };
+      resetCountdownButton.addEventListener("click", () => {
+        if (!ownerAuthenticated) {
+          countdownTestStatus.textContent = "Sign in with the confirmed owner account to reset this test.";
+          return;
+        }
+        resetNewYearCountdownTestState();
+        countdownTestStatus.textContent = "Test reset. The countdown now follows the real date until January 1, 2027.";
+      });
+    }
+  } else {
+    throw new Error("The 2027 countdown dashboard is missing required elements.");
+  }
 }
 
-initializeChristmasPet();
+initializeNewYearPet();
+
+function initializeUpdateRoadmap() {
+  const dialog = document.querySelector("#updateFeatureDialog");
+  const heading = document.querySelector("#updateFeatureHeading");
+  const description = document.querySelector("#updateFeatureDescription");
+  const detailsList = document.querySelector("#updateFeatureDetails");
+  const closeButton = document.querySelector("#closeUpdateFeatureDialog");
+  const roadmap = document.querySelector("#updateRoadmap");
+  if (!dialog || !heading || !description || !detailsList || !closeButton || !roadmap) {
+    throw new Error("The 2027 update roadmap is missing required dialog elements.");
+  }
+
+  const featureDetails = {
+    contextual: {
+      heading: "Milestone 1: Contextual Discovery",
+      description: "The planned highlight workflow connects a selected verse with study material for that specific passage.",
+      points: [
+        "Offer related Bible passages and cross-references.",
+        "Link original-language words to Strong’s Concordance entries.",
+        "Show commentary relevant to the highlighted section."
+      ]
+    },
+    thematic: {
+      heading: "Milestone 2: Thematic Indexing",
+      description: "The planned index organizes saved highlights into topical lists for focused study.",
+      points: [
+        "Suggest topics such as faith, forgiveness, and prophecy from highlighted text.",
+        "Gather related highlights into browsable study lists.",
+        "Let readers review suggested topics before relying on them."
+      ]
+    }
+  };
+
+  roadmap.querySelectorAll("[data-feature-details]").forEach(button => {
+    button.addEventListener("click", () => {
+      const details = featureDetails[button.dataset.featureDetails];
+      if (!details) throw new Error(`Unknown 2027 roadmap feature: ${button.dataset.featureDetails}`);
+      heading.textContent = details.heading;
+      description.textContent = details.description;
+      detailsList.replaceChildren(...details.points.map(point => {
+        const item = document.createElement("li");
+        item.textContent = point;
+        return item;
+      }));
+      dialog.showModal();
+    });
+  });
+
+  closeButton.addEventListener("click", () => dialog.close());
+}
+
+initializeUpdateRoadmap();
+
+function initializeUpdateSoonPopup() {
+  const popup = document.querySelector("#updateSoonPopup");
+  const image = document.querySelector("#updateSoonImage");
+  const closeButton = document.querySelector("#closeUpdateSoonPopup");
+  if (!popup || !image || !closeButton) return;
+
+  let lastImageTapAt = 0;
+  function showPopup() {
+    popup.hidden = false;
+    closeButton.focus({ preventScroll: true });
+  }
+  function dismissPopup() {
+    popup.hidden = true;
+    lastImageTapAt = 0;
+  }
+
+  image.addEventListener("pointerup", () => {
+    const now = Date.now();
+    if (now - lastImageTapAt <= 600) {
+      dismissPopup();
+    } else {
+      lastImageTapAt = now;
+    }
+  });
+  closeButton.addEventListener("click", dismissPopup);
+  popup.addEventListener("keydown", event => {
+    if (event.key === "Escape") dismissPopup();
+  });
+
+  showPopup();
+  window.setInterval(showPopup, 20 * 60 * 1000);
+}
+
+initializeUpdateSoonPopup();
 
 loadBible().catch(error => {
   elements.verses.innerHTML = `<p>${escapeHtml(error.message)}</p>`;
