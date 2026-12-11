@@ -35,6 +35,72 @@ create policy "Owner can delete site updates"
   to authenticated
   using (lower(coalesce(auth.jwt() ->> 'email', '')) = 'v949265289@gmail.com');
 
+create table if not exists public.new_year_update_progress (
+  id smallint primary key default 1 check (id = 1),
+  percent smallint not null default 0 check (percent between 0 and 100),
+  updated_at timestamptz not null default now()
+);
+
+insert into public.new_year_update_progress (id, percent)
+select 1, least(count(*) * 10, 100)::smallint
+from public.site_updates
+where created_at >= '2026-12-10T23:38:10.000Z'::timestamptz
+on conflict (id) do nothing;
+
+alter table public.new_year_update_progress enable row level security;
+revoke all on table public.new_year_update_progress from public, anon, authenticated;
+grant select on public.new_year_update_progress to anon, authenticated;
+grant insert, update on public.new_year_update_progress to authenticated;
+
+drop policy if exists "Anyone can read 2027 update progress" on public.new_year_update_progress;
+create policy "Anyone can read 2027 update progress"
+  on public.new_year_update_progress for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "Owner can create 2027 update progress" on public.new_year_update_progress;
+create policy "Owner can create 2027 update progress"
+  on public.new_year_update_progress for insert
+  to authenticated
+  with check (lower(coalesce(auth.jwt() ->> 'email', '')) = 'v949265289@gmail.com');
+
+drop policy if exists "Owner can update 2027 update progress" on public.new_year_update_progress;
+create policy "Owner can update 2027 update progress"
+  on public.new_year_update_progress for update
+  to authenticated
+  using (lower(coalesce(auth.jwt() ->> 'email', '')) = 'v949265289@gmail.com')
+  with check (lower(coalesce(auth.jwt() ->> 'email', '')) = 'v949265289@gmail.com');
+
+create or replace function public.increment_2027_update_progress()
+returns smallint
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  updated_percent smallint;
+begin
+  if lower(coalesce(auth.jwt() ->> 'email', '')) <> 'v949265289@gmail.com' then
+    raise exception 'Only the owner can increment 2027 update progress';
+  end if;
+
+  update public.new_year_update_progress
+  set percent = least(percent + 10, 100)::smallint,
+      updated_at = now()
+  where id = 1
+  returning percent into updated_percent;
+
+  if not found then
+    raise exception '2027 update progress has not been initialized';
+  end if;
+
+  return updated_percent;
+end;
+$$;
+
+revoke all on function public.increment_2027_update_progress() from public, anon, authenticated;
+grant execute on function public.increment_2027_update_progress() to authenticated;
+
 create table if not exists public.reading_reminders (
   user_id uuid primary key references auth.users(id) on delete cascade,
   enabled boolean not null default true,

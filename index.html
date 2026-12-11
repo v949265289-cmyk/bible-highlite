@@ -359,8 +359,9 @@
         <button id="ownerGoogleSignIn" class="primary-action" type="submit">Sign in with Google</button>
       </form>
       <p id="ownerStatus" class="account-setup-note" role="status" aria-live="polite"></p>
+      <p id="localAnnouncementNotice" class="account-setup-note" hidden>Local-only mode: announcements are saved in this browser only. They are not shared with other devices, won’t send notifications, and can be changed by anyone using this browser. Clearing this browser’s site data removes them.</p>
       <section id="ownerWorkspace" class="owner-workspace" hidden aria-label="Owner tools">
-        <section class="event-panel" aria-labelledby="eventPanelHeading">
+        <section id="ownerEventPanel" class="event-panel" aria-labelledby="eventPanelHeading">
           <h3 id="eventPanelHeading">Private event reminder</h3>
           <label class="account-field" for="eventTitle">
             Event name
@@ -407,6 +408,16 @@
           </label>
           <button id="publishUpdate" class="primary-action" type="submit">Publish announcement</button>
         </form>
+        <section id="ownerUpdateProgressPanel" class="event-panel" aria-labelledby="ownerUpdateProgressHeading">
+          <h3 id="ownerUpdateProgressHeading">2027 update progress</h3>
+          <p class="settings-help">Set a whole-number percentage from 0 to 100. Publishing an announcement also adds 10 points, up to 100%.</p>
+          <form id="ownerUpdateProgressForm" class="owner-update-form">
+            <label class="account-field" for="ownerUpdateProgressInput">Progress percentage
+              <input id="ownerUpdateProgressInput" type="number" min="0" max="100" step="1" inputmode="numeric" required>
+            </label>
+            <button id="saveOwnerUpdateProgress" class="primary-action" type="submit">Save progress</button>
+          </form>
+        </section>
         <div class="owner-announcement-heading">
           <h3>Manage announcements</h3>
           <button id="refreshAnnouncementCounts" class="owner-refresh-button" type="button">Refresh counts</button>
@@ -553,6 +564,6 @@
   <script src="asv.js?v=20261125j"></script>
   <script src="site-config.js?v=20261125j"></script>
   <script src="supabase-config.js?v=20261125j"></script>
-  <script src="app.js?v=20261210h"></script>
+  <script src="app.js?v=20261210j"></script>
 </body>
 </html>

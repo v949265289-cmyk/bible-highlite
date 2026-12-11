@@ -32,8 +32,8 @@ const state = {
 };
 
 const OWNER_EMAIL = "v949265289@gmail.com";
-const UPDATE_PROGRESS_STARTED_AT = Date.parse("2026-12-10T23:38:10.000Z");
 const UPDATE_PROGRESS_PER_ANNOUNCEMENT = 10;
+const LOCAL_ANNOUNCEMENTS_KEY = "bibleLocalAnnouncementsV1";
 const PARENT_PIN_STORAGE_KEY = "bibleParentPinV1";
 const PARENT_PIN_FAILURES_KEY = "bibleParentPinFailures";
 const PARENT_PIN_LOCK_KEY = "bibleParentPinLockUntil";
@@ -47,6 +47,7 @@ const SHARE_URL = (() => {
   return shareUrl.href;
 })();
 let supabaseClient = null;
+let localAnnouncementMode = false;
 let reminderClient = null;
 let familyClient = null;
 let familyChildClient = null;
@@ -148,7 +149,10 @@ const elements = {
   ownerLoginHint: document.querySelector("#ownerLoginHint"),
   ownerGoogleSignIn: document.querySelector("#ownerGoogleSignIn"),
   ownerStatus: document.querySelector("#ownerStatus"),
+  localAnnouncementNotice: document.querySelector("#localAnnouncementNotice"),
   ownerWorkspace: document.querySelector("#ownerWorkspace"),
+  ownerEventPanel: document.querySelector("#ownerEventPanel"),
+  ownerUpdateProgressPanel: document.querySelector("#ownerUpdateProgressPanel"),
   eventTitle: document.querySelector("#eventTitle"),
   eventDate: document.querySelector("#eventDate"),
   eventTime: document.querySelector("#eventTime"),
@@ -159,6 +163,9 @@ const elements = {
   updateForm: document.querySelector("#updateForm"),
   updateTitle: document.querySelector("#updateTitle"),
   updateBody: document.querySelector("#updateBody"),
+  ownerUpdateProgressForm: document.querySelector("#ownerUpdateProgressForm"),
+  ownerUpdateProgressInput: document.querySelector("#ownerUpdateProgressInput"),
+  saveOwnerUpdateProgress: document.querySelector("#saveOwnerUpdateProgress"),
   ownerUpdatesList: document.querySelector("#ownerUpdatesList"),
   refreshAnnouncementCounts: document.querySelector("#refreshAnnouncementCounts"),
   ownerSignOut: document.querySelector("#ownerSignOut"),
@@ -636,7 +643,59 @@ function setOwnerStatus(message, isError = false) {
   elements.ownerStatus.classList.toggle("error", isError);
 }
 
-function renderUpdate(update, allowDelete = false, clickCount = 0) {
+function readLocalAnnouncements() {
+  const saved = localStorage.getItem(LOCAL_ANNOUNCEMENTS_KEY);
+  if (saved === null) return [];
+
+  const announcements = JSON.parse(saved);
+  if (!Array.isArray(announcements) || announcements.some(update =>
+    !update
+    || typeof update.id !== "string"
+    || typeof update.title !== "string"
+    || !update.title.trim()
+    || update.title.length > 120
+    || typeof update.body !== "string"
+    || !update.body.trim()
+    || update.body.length > 3000
+    || typeof update.created_at !== "string"
+    || !Number.isFinite(Date.parse(update.created_at))
+  )) {
+    throw new Error("Saved local announcements are invalid. Remove the local announcement data and try again.");
+  }
+  return announcements;
+}
+
+function saveLocalAnnouncements(announcements) {
+  localStorage.setItem(LOCAL_ANNOUNCEMENTS_KEY, JSON.stringify(announcements));
+}
+
+function enableLocalAnnouncementMode(message = "Local-only announcement mode is active.") {
+  localAnnouncementMode = true;
+  ownerAuthenticated = false;
+  elements.newYearCountdownTestPanel.hidden = true;
+  elements.ownerLoginForm.hidden = true;
+  elements.ownerWorkspace.hidden = false;
+  elements.localAnnouncementNotice.hidden = false;
+  elements.ownerEventPanel.hidden = true;
+  elements.ownerUpdateProgressPanel.hidden = true;
+  elements.refreshAnnouncementCounts.hidden = true;
+  elements.ownerSignOut.hidden = true;
+  setOwnerStatus(message);
+}
+
+function renderLocalAnnouncements() {
+  const announcements = readLocalAnnouncements().sort((first, second) =>
+    Date.parse(second.created_at) - Date.parse(first.created_at)
+  );
+  elements.updatesSection.hidden = announcements.length === 0;
+  elements.updatesStatus.textContent = announcements.length
+    ? "These announcements are saved only in this browser."
+    : "";
+  elements.publicUpdatesList.replaceChildren(...announcements.map(update => renderUpdate(update)));
+  elements.ownerUpdatesList.replaceChildren(...announcements.map(update => renderUpdate(update, true, 0, false)));
+}
+
+function renderUpdate(update, allowDelete = false, clickCount = 0, showClickCount = allowDelete) {
   const article = document.createElement(allowDelete ? "div" : "article");
   article.className = allowDelete ? "owner-update-item" : "public-update";
   const content = document.createElement("div");
@@ -650,7 +709,7 @@ function renderUpdate(update, allowDelete = false, clickCount = 0) {
   const date = new Date(update.created_at);
   time.textContent = Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
   content.append(title, body, time);
-  if (allowDelete) {
+  if (allowDelete && showClickCount) {
     const clicks = document.createElement("p");
     clicks.className = "announcement-click-count";
     clicks.textContent = clickCount === null
@@ -681,30 +740,63 @@ function setUpdateProgressUnavailable(message) {
   progress.removeAttribute("value");
   percent.textContent = "—";
   note.textContent = message;
+  if (elements.ownerUpdateProgressInput) elements.ownerUpdateProgressInput.value = "";
 }
 
-function renderUpdateProgress(announcements) {
+function renderUpdateProgress(value) {
   const progress = document.querySelector("#updateFeatureProgress");
   const percent = document.querySelector("#updateFeatureProgressPercent");
   const note = document.querySelector("#updateFeatureProgressNote");
   if (!progress || !percent || !note) {
     throw new Error("The 2027 update progress display is missing required elements.");
   }
-  const newAnnouncements = announcements.filter(announcement => {
-    const createdAt = Date.parse(announcement.created_at);
-    if (!Number.isFinite(createdAt)) {
-      throw new Error("An announcement has an invalid creation date.");
-    }
-    return createdAt >= UPDATE_PROGRESS_STARTED_AT;
-  }).length;
-  const updatePercent = Math.min(100, newAnnouncements * UPDATE_PROGRESS_PER_ANNOUNCEMENT);
-  progress.value = updatePercent;
-  progress.textContent = `${updatePercent}%`;
-  percent.textContent = `${updatePercent}%`;
-  note.textContent = `Each new owner announcement since tracking began adds ${UPDATE_PROGRESS_PER_ANNOUNCEMENT} percentage points, up to 100%.`;
+  if (!Number.isInteger(value) || value < 0 || value > 100) {
+    throw new Error("The saved 2027 progress must be a whole number from 0 to 100.");
+  }
+  progress.value = value;
+  progress.textContent = `${value}%`;
+  percent.textContent = `${value}%`;
+  note.textContent = `The owner can set this value manually. Each new announcement adds ${UPDATE_PROGRESS_PER_ANNOUNCEMENT} points, up to 100%.`;
+}
+
+async function load2027UpdateProgress() {
+  const { data, error } = await supabaseClient
+    .from("new_year_update_progress")
+    .select("percent")
+    .eq("id", 1)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("2027 progress has not been configured. Run supabase/setup.sql.");
+
+  const value = data.percent;
+  renderUpdateProgress(value);
+  elements.ownerUpdateProgressInput.value = String(value);
+  return value;
+}
+
+async function increment2027UpdateProgress() {
+  const { data, error } = await supabaseClient.rpc("increment_2027_update_progress");
+  if (error) throw error;
+  const value = data;
+  renderUpdateProgress(value);
+  elements.ownerUpdateProgressInput.value = String(value);
+  return value;
 }
 
 async function loadSiteUpdates(includeClickCounts = false) {
+  if (localAnnouncementMode || !supabaseClient) {
+    try {
+      renderLocalAnnouncements();
+    } catch (error) {
+      elements.updatesSection.hidden = true;
+      elements.updatesStatus.textContent = "";
+      elements.publicUpdatesList.replaceChildren();
+      elements.ownerUpdatesList.replaceChildren();
+      setOwnerStatus(`Local announcements could not be loaded: ${error.message}`, true);
+    }
+    return;
+  }
+
   elements.updatesSection.hidden = true;
   const { data, error } = await supabaseClient
     .from("site_updates")
@@ -719,16 +811,18 @@ async function loadSiteUpdates(includeClickCounts = false) {
       || errorMessage.includes("public_site_updates")
       || errorMessage.includes("Could not find the table");
     if (missingSetup) {
-      elements.updatesSection.hidden = true;
-      elements.updatesStatus.textContent = "";
-      elements.publicUpdatesList.replaceChildren();
-      setUpdateProgressUnavailable("Announcement-based progress is unavailable until Supabase announcements are configured.");
-      if (includeClickCounts) {
-        setOwnerStatus("Announcements are not set up in Supabase. In the Supabase SQL Editor, run supabase/setup.sql, then hard-refresh this page.", true);
+      enableLocalAnnouncementMode("The Supabase announcements table is missing. Local-only announcements are available in this browser.");
+      try {
+        renderLocalAnnouncements();
+      } catch (localError) {
+        elements.updatesSection.hidden = true;
+        elements.updatesStatus.textContent = "";
+        elements.publicUpdatesList.replaceChildren();
+        elements.ownerUpdatesList.replaceChildren();
+        setOwnerStatus(`Local announcements could not be loaded: ${localError.message}`, true);
       }
     } else {
       elements.updatesStatus.textContent = "Announcements are temporarily unavailable.";
-      setUpdateProgressUnavailable("2027 progress could not be loaded because announcements are temporarily unavailable.");
       if (includeClickCounts) {
         setOwnerStatus("Announcements could not be loaded.", true);
       }
@@ -736,7 +830,6 @@ async function loadSiteUpdates(includeClickCounts = false) {
     return;
   }
 
-  renderUpdateProgress(data);
   elements.updatesSection.hidden = false;
   elements.updatesStatus.textContent = data.length ? "" : "There are no announcements yet.";
   elements.publicUpdatesList.replaceChildren(...data.map(update => renderUpdate(update)));
@@ -786,6 +879,12 @@ async function loadOwnerEventReminder(userId) {
 }
 
 async function updateOwnerSession(session) {
+  if (localAnnouncementMode) {
+    enableLocalAnnouncementMode();
+    await loadSiteUpdates(true);
+    return;
+  }
+
   const user = session && session.user;
   const isOwner = Boolean(
     user &&
@@ -805,6 +904,11 @@ async function updateOwnerSession(session) {
   if (isOwner) {
     setOwnerStatus(`Signed in as ${user.email}.`);
     try {
+      await load2027UpdateProgress();
+    } catch (error) {
+      setOwnerStatus(`2027 update progress could not be loaded: ${error.message}`, true);
+    }
+    try {
       await loadOwnerEventReminder(user.id);
     } catch (error) {
       setOwnerStatus(`Private event reminder could not be loaded: ${error.message}`, true);
@@ -820,8 +924,9 @@ async function initializeOwnerFeatures() {
   const config = window.BIBLE_SUPABASE_CONFIG;
   if (!config || !config.url || !config.anonKey) {
     if (resetNewYearCountdownTestState) resetNewYearCountdownTestState();
-    setUpdateProgressUnavailable("Announcement-based progress is unavailable until Supabase is configured.");
-    setOwnerStatus("Set up Supabase to enable owner sign-in and announcements. See supabase/setup.md.");
+    setUpdateProgressUnavailable("2027 progress is unavailable until Supabase is configured.");
+    enableLocalAnnouncementMode("Supabase is not configured. You can create announcements saved only in this browser.");
+    await loadSiteUpdates();
     return;
   }
 
@@ -831,6 +936,11 @@ async function initializeOwnerFeatures() {
     supabaseClient = createClient(config.url, config.anonKey, {
       auth: { detectSessionInUrl: !familyAuthCallback }
     });
+    try {
+      await load2027UpdateProgress();
+    } catch (error) {
+      setUpdateProgressUnavailable(`2027 progress could not be loaded: ${error.message}`);
+    }
     elements.updatesSection.hidden = true;
     await loadSiteUpdates();
     const { data, error } = await supabaseClient.auth.getSession();
@@ -845,7 +955,7 @@ async function initializeOwnerFeatures() {
     });
   } catch (error) {
     if (resetNewYearCountdownTestState) resetNewYearCountdownTestState();
-    setUpdateProgressUnavailable("2027 progress could not be loaded because announcements are temporarily unavailable.");
+    setUpdateProgressUnavailable(`2027 progress could not be loaded: ${error.message}`);
     setOwnerStatus(`Owner tools could not connect: ${error.message}`, true);
   }
 }
@@ -2873,9 +2983,43 @@ elements.clearEvent.addEventListener("click", async () => {
     elements.clearEvent.disabled = false;
   }
 });
+elements.ownerUpdateProgressForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!supabaseClient || !ownerAuthenticated) {
+    setOwnerStatus("Sign in with the confirmed owner account to change 2027 progress.", true);
+    return;
+  }
+
+  const rawValue = elements.ownerUpdateProgressInput.value.trim();
+  const value = Number(rawValue);
+  if (!rawValue || !Number.isInteger(value) || value < 0 || value > 100) {
+    setOwnerStatus("Enter a whole-number progress value from 0 to 100.", true);
+    return;
+  }
+
+  elements.saveOwnerUpdateProgress.disabled = true;
+  try {
+    const { data, error } = await supabaseClient
+      .from("new_year_update_progress")
+      .upsert(
+        { id: 1, percent: value, updated_at: new Date().toISOString() },
+        { onConflict: "id" }
+      )
+      .select("percent")
+      .single();
+    if (error) throw error;
+    renderUpdateProgress(data.percent);
+    elements.ownerUpdateProgressInput.value = String(data.percent);
+    setOwnerStatus(`2027 update progress saved at ${data.percent}%.`);
+  } catch (error) {
+    setOwnerStatus(`2027 update progress could not be saved: ${error.message}`, true);
+  } finally {
+    elements.saveOwnerUpdateProgress.disabled = false;
+  }
+});
 elements.updateForm.addEventListener("submit", async event => {
   event.preventDefault();
-  if (!supabaseClient) {
+  if (!localAnnouncementMode && !supabaseClient) {
     setOwnerStatus("Set up Supabase before publishing announcements.", true);
     return;
   }
@@ -2890,28 +3034,57 @@ elements.updateForm.addEventListener("submit", async event => {
   const submitButton = document.querySelector("#publishUpdate");
   submitButton.disabled = true;
   try {
+    if (localAnnouncementMode) {
+      const announcements = readLocalAnnouncements();
+      announcements.unshift({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        title,
+        body,
+        created_at: new Date().toISOString()
+      });
+      saveLocalAnnouncements(announcements);
+      elements.updateForm.reset();
+      await loadSiteUpdates(true);
+      setOwnerStatus("Announcement saved in this browser only. It is not shared or sent as a notification.");
+      return;
+    }
+
     const { data: announcement, error } = await supabaseClient
       .from("site_updates")
       .insert({ title, body })
       .select("id")
       .single();
     if (error) throw error;
+    let updateProgress = null;
+    let updateProgressError = null;
+    try {
+      updateProgress = await increment2027UpdateProgress();
+    } catch (error) {
+      updateProgressError = error;
+      const progressNote = document.querySelector("#updateFeatureProgressNote");
+      if (progressNote) {
+        progressNote.textContent = `The announcement was published, but 2027 progress could not be updated: ${error.message}`;
+      }
+    }
     elements.updateForm.reset();
     await loadSiteUpdates(true);
+    const progressMessage = updateProgressError
+      ? ` 2027 progress could not be updated: ${updateProgressError.message}`
+      : ` 2027 update progress is now ${updateProgress}%.`;
     const { data: notificationResult, error: notificationError } = await supabaseClient.functions.invoke(
       "send-announcement-notifications",
       { body: { id: announcement.id, title, body } }
     );
     if (notificationError) {
-      setOwnerStatus(`Announcement published, but push notifications could not be sent: ${notificationError.message}`, true);
+      setOwnerStatus(`Announcement published, but push notifications could not be sent: ${notificationError.message}.${progressMessage}`, true);
       return;
     }
     if (notificationResult.failed || notificationResult.expired) {
-      setOwnerStatus(`Announcement published; sent to ${notificationResult.sent} device(s), but ${notificationResult.failed + notificationResult.expired} could not be notified.`, true);
+      setOwnerStatus(`Announcement published; sent to ${notificationResult.sent} device(s), but ${notificationResult.failed + notificationResult.expired} could not be notified.${progressMessage}`, true);
     } else if (notificationResult.sent) {
-      setOwnerStatus(`Announcement published and sent to ${notificationResult.sent} device(s).`);
+      setOwnerStatus(`Announcement published and sent to ${notificationResult.sent} device(s).${progressMessage}`);
     } else {
-      setOwnerStatus("Announcement published. No devices are subscribed to announcement notifications yet.");
+      setOwnerStatus(`Announcement published. No devices are subscribed to announcement notifications yet.${progressMessage}`);
     }
   } catch (error) {
     setOwnerStatus(`Announcement could not be published: ${error.message}`, true);
@@ -2932,6 +3105,19 @@ elements.refreshAnnouncementCounts.addEventListener("click", async () => {
 elements.ownerUpdatesList.addEventListener("click", async event => {
   const button = event.target.closest("[data-delete-update]");
   if (!button || !window.confirm("Delete this announcement from the public feed?")) return;
+  if (localAnnouncementMode) {
+    try {
+      const announcements = readLocalAnnouncements()
+        .filter(update => update.id !== button.dataset.deleteUpdate);
+      saveLocalAnnouncements(announcements);
+      await loadSiteUpdates(true);
+      setOwnerStatus("Local announcement deleted from this browser.");
+    } catch (error) {
+      setOwnerStatus(`Local announcement could not be deleted: ${error.message}`, true);
+    }
+    return;
+  }
+
   try {
     const { error } = await supabaseClient
       .from("site_updates")
